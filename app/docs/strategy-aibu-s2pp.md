@@ -1,25 +1,61 @@
-<!--{"title": "AIBU · Breakout + calm + fast stop + dips (S2++)", "group": "The strategies"}-->
-# AIBU · Breakout + calm + fast stop + dips (S2++)
+<!--{"title": "AIBU · Breakout + calm + fast stop + smarter dips (S2+++)", "group": "The strategies"}-->
+# AIBU · Breakout + calm + fast stop + smarter dips (S2+++)
 
 This strategy trades **AIBU (Direxion Daily AI and Big Data Bull 2X)**, a 2x ETF on about 30–40 US companies in artificial intelligence and big data. It reads its trend from **AIBU's own price**, its dips from **QQQ**, and its credit check from **LQD ÷ IEF**.
 
-It is **Strategy 2++** of the AIBU research (27 Nov 2026), after four rounds. You chose it over the half S1++ / half S2++ mix: it has the best 1–3 year results and the smallest recent falls.
+It is **Strategy 2+++** of the AIBU research: Strategy 2++ (27 Nov 2026, rounds 1–4) with the smarter dip rule of round 5
+(30 Nov 2026). Only the dips changed; the trend, the size and the fast stop are the same. Same strategy in the bot (id
+`aibu_s2pp`), so it stays in the pool: its settings moved to S2+++ once on 30 Nov 2026 (Logs show the change).
 
 | | Rule |
 |---|---|
 | **Trend** | **On** when AIBU closes above its **previous 30-day high**; **off** when it closes below its **previous 20-day low**. Held only while AIBU is **calm** (20-day volatility at or below its 80th percentile of 252 days) **and** credit is healthy (**LQD ÷ IEF** above its 100-day average) |
 | **Size** | **60% ÷ AIBU's 20-day volatility**, at most 100%. At 60% volatility a year it holds 100%; at 100% it holds 60% |
 | **Fast stop** | When AIBU falls **more than 13% in 5 days**, the trend part goes to cash for **7 trading days** (dip buys are still allowed) |
-| **Dips** | After **QQQ's 2-day RSI** closes **below 6**: **100%** for one day (bought at the next open, sold at the following open unless the next close is another dip day) |
+| **Dips** | After a close where **QQQ's 2-day RSI is below 6**, **or** QQQ closed near its day's low (**IBS below 0.10**) with its RSI2 **below 10** — and only while **AIBU's own 2-day RSI is below 20**: **100%** for one day (bought at the next open, sold at the following open unless the next close is another dip day) |
 | **Otherwise** | Cash |
 
-- **RSI2** is Wilder's 2-day RSI of QQQ's closes.
+- **RSI2** is Wilder's 2-day RSI of the closes (QQQ's, and AIBU's for the gate). **IBS** = (close − low) ÷ (high − low) of QQQ's day.
+- **Why the AIBU gate:** on waterfall days QQQ can be oversold while AIBU is still falling hard (18 Sep 2001: QQQ oversold, AIBU's
+  RSI2 26.5). Waiting for AIBU to be oversold too skipped those buys; in the research's 2000–02 rebuild the worst fall went from
+  −51% to −36%.
 - **Volatility** is the standard deviation of AIBU's daily log changes over 20 days, × √252.
 - **Prices for the signals:** AIBU's own prices for the trend, calm and stop. QQQ, LQD and IEF have dividends added back.
 - **Idle cash stays cash.** The research earned T-bill interest on idle cash, assuming 0.02% per switch. At Webull's fee, buying and selling a T-bill ETF lowered every period (10 years 49.6% a year instead of 51.1%), so it is off.
 - **Orders** go out at the next open, 5 lots 1 minute apart. A held position is traded back to its target after a 20-point drift, so the volatility sizing doesn't trade every day.
 
 Added on 27 Nov 2026 **with no money** and LINE off. You allowed it on Live; run a **Webull test trade of AIBU** first (Go-live checklist). The test trade also confirms that Webull Thailand lets you buy AIBU.
+
+## S2+++ vs S2++ (30 Nov 2026)
+
+The bot's own backtest of both rule sets on the same data (Yahoo daily prices to 27 Nov 2026, Webull's fee, cash earning nothing;
+AIBU modelled before May 2024). Return a year (1 year: the total) / worst fall:
+
+| Period | **S2+++ (now)** | S2++ (before) |
+|---|---|---|
+| 1 year | **+82.6% / −17.3%** | +69.7% / −17.3% |
+| 2 years | +131.5% / −17.3% | **+133.7%** / −17.3% |
+| 3 years | +109.0% / −17.3% | **+110.6%** / −17.3% |
+| 5 years | +68.0% / **−23.7%** | **+68.3%** / −25.3% |
+| 10 years | **+51.3%** / −25.3% | +51.1% / −25.3% |
+| 2007–2016 | **+25.0% / −32.8%** | +19.3% / −34.1% |
+| 2003–2007 | **+13.8%** / −22.6% | +11.8% / −22.2% |
+| Real AIBU only (May 2024 –) | +118.2% / −17.3% | **+120.1%** / −17.3% |
+| Since Dec 2002 | **+33.7% / −32.8%** | +31.0% / −34.1% |
+| 10 years: trades · round trips won | 290 · 67.6% | 272 · 63.7% |
+| Fee 0.25% a side, 10 years | 46.8% / −26.0% | 47.0% / −26.2% |
+| Every order a day late, 10 years | 17.9% / −36.5% | 18.8% / −37.6% |
+| Every order a day late, last year | +1.0% | −3.5% |
+
+- Better: the last year (+13 points), 2007–16 (+6), since 2002 (+2.7 with a smaller fall), 5-year fall.
+- A little lower: 2 and 3 years (about 2 points) and the real-AIBU period (2 points): fewer dip buys during the 2024–25
+  run-up, where every dip worked.
+- **The research's dot-com rebuild (2000–02, outside the bot's data):** S2+++ 33.8% a year with a **−36.6%** worst fall,
+  S2++ 39.2% / −51.5% (bot model). That is the main reason for the change: about the same return, a much smaller worst fall.
+- Robustness (research): the new dips improved the since-2000 return and fall in all 216 nearby rule sets tested; a
+  walk-forward that re-picked the dip rule each January chose an AIBU-gated dip every year.
+
+The tables below are the S2++ results from 27 Nov 2026 (rounds 1–4), kept for reference.
 
 ## Backtest results
 

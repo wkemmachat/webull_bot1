@@ -7,6 +7,9 @@ After each US close, from daily bars with dividends added back (signal at the cl
   trend    half: ASHR's Supertrend (st_atr, st_mult) up AND FXI above its SMA(fxi_ma)           → trend_pct of the money
   dip      half: a dip starts after CHAU closes with IBS < dip_ibs_max while CHAU is above its SMA(dip_ma) and
            LQD ÷ IEF is above its SMA(credit_ma); it ends at a close with IBS > exit_ibs or after dip_days closes → dip_pct
+  size     (S5, 30 Nov 2026, with trend_vt_pct > 0) the trend half is trend_pct × trend_vt_pct ÷ CHAU's 20-day volatility,
+           between trend_min_pct and 100%; resized only when that target moves more than trend_band_pct points from the size
+           held (set at the start of each trend trade, 0 when it ends). The dip half stays dip_pct; at most 100% in all.
   else     cash
 """
 from __future__ import annotations
@@ -88,7 +91,28 @@ def signals(tr: pd.DataFrame, data: dict, p) -> pd.DataFrame:
     dip = dip_weights(start, fr["ibs"].values, float(p["exit_ibs"]), int(p["dip_days"]))
     tw, dw = float(p["trend_pct"]) / 100, float(p["dip_pct"]) / 100
     fr["yuan"], fr["trend"], fr["credit"], fr["dip"], fr["ok"] = yuan, trend, credit, dip, ok
-    fr["w_trend"] = np.where(trend & yuan, tw, 0.0)
+    own = data.get(p["trade"])
+    oc = (own["c"] if own is not None else tr["c"]).astype(float)
+    fr["vol"] = (oc.pct_change().rolling(20).std() * np.sqrt(252)).reindex(idx).values
+    vt = float(p.get("trend_vt_pct") or 0) / 100
+    if vt > 0:
+        lo, band = float(p.get("trend_min_pct", 25)) / 100, float(p.get("trend_band_pct", 10)) / 100
+        on = trend & yuan
+        vol = fr["vol"].values
+        size = np.zeros(len(fr))
+        cur = 0.0
+        for i in range(len(fr)):
+            if not on[i]:
+                cur = 0.0
+            else:
+                v = vol[i] if vol[i] == vol[i] and vol[i] > 0 else np.inf
+                want = min(1.0, max(lo, tw * vt / v))
+                if cur == 0.0 or abs(want - cur) > band:
+                    cur = want
+            size[i] = cur
+        fr["w_trend"] = size
+    else:
+        fr["w_trend"] = np.where(trend & yuan, tw, 0.0)
     fr["w_dip"] = np.where(dip & yuan, dw, 0.0)
     fr["w"] = np.minimum(1.0, fr["w_trend"] + fr["w_dip"])
     t_on, d_on = fr["w_trend"].values > 0, fr["w_dip"].values > 0
@@ -116,6 +140,11 @@ class HalfTrendDipStrategy(RegimeStrategy):
         {"key": "st_atr", "label": "Supertrend ATR (days)", "kind": "int", "default": 10, "min": 2, "max": 50, "group": "Trend half"},
         {"key": "st_mult", "label": "Supertrend multiplier", "kind": "float", "default": 2.0, "min": 0.5, "max": 6, "group": "Trend half"},
         {"key": "fxi_ma", "label": "Gate: above its SMA (days)", "kind": "int", "default": 200, "min": 20, "max": 400, "group": "Trend half"},
+        {"key": "trend_vt_pct", "label": "Trend size by volatility: target (%, 0 = fixed trend half)", "kind": "float", "default": 0.0, "min": 0,
+         "max": 200, "group": "Trend half", "help": "Trend half × this ÷ the fund's 20-day volatility (S5: 40)"},
+        {"key": "trend_min_pct", "label": "Trend size: at least (%)", "kind": "float", "default": 25.0, "min": 0, "max": 100, "group": "Trend half"},
+        {"key": "trend_band_pct", "label": "Trend size: resize when the target moves more than (points)", "kind": "float", "default": 10.0, "min": 0,
+         "max": 50, "group": "Trend half"},
         {"key": "dip_pct", "label": "Dip half (%)", "kind": "float", "default": 50.0, "min": 0, "max": 100, "group": "Dip half"},
         {"key": "dip_ibs_max", "label": "Dip: CHAU IBS below", "kind": "float", "default": 0.2, "min": 0, "max": 0.5, "group": "Dip half"},
         {"key": "dip_ma", "label": "Dip only above its SMA (days)", "kind": "int", "default": 100, "min": 10, "max": 400, "group": "Dip half"},
@@ -188,8 +217,12 @@ class HalfTrendDipStrategy(RegimeStrategy):
         p = self.params
         r, a = fr.iloc[i], fr.iloc[i - 1] if i > 0 else fr.iloc[i]
         bits = []
+        vs = float(p.get("trend_vt_pct") or 0) > 0
         if r["w_trend"] > 0 and a["w_trend"] == 0:
-            bits.append(f"trend half on ({p['trend_symbol']} Supertrend up, {p['gate_symbol']} above SMA{p['fxi_ma']})")
+            bits.append(f"trend {'part' if vs else 'half'} on ({p['trend_symbol']} Supertrend up, {p['gate_symbol']} above SMA{p['fxi_ma']}"
+                        + (f"; {r['w_trend'] * 100:.0f}% at {p['trade']} volatility {r['vol'] * 100:.0f}%" if vs else "") + ")")
+        elif r["w_trend"] > 0 and a["w_trend"] > 0 and abs(r["w_trend"] - a["w_trend"]) > 1e-9:
+            bits.append(f"trend part resized {a['w_trend'] * 100:.0f}% → {r['w_trend'] * 100:.0f}% ({p['trade']} volatility {r['vol'] * 100:.0f}%)")
         elif r["w_trend"] == 0 and a["w_trend"] > 0:
             bits.append("trend half off (" + ("yuan filter off" if not r["yuan"] else f"{p['trend_symbol']} Supertrend down"
                         if r["st_up"] < 0.5 else f"{p['gate_symbol']} below SMA{p['fxi_ma']}") + ")")
@@ -225,6 +258,11 @@ class HalfTrendDipStrategy(RegimeStrategy):
              f"{last['a_c']:,.2f} vs line {last['st_line']:,.2f}", "cls": "up" if last["st_up"] > 0.5 else "dn"},
             {"k": f"Trend gate · {p['gate_symbol']} vs SMA{p['fxi_ma']}", "v": f"{last['f_c']:,.2f} vs {last['f_ma']:,.2f} · "
              f"{(last['f_c'] / last['f_ma'] - 1) * 100:+.1f}%", "cls": "up" if last["f_c"] > last["f_ma"] else "dn"},
+            *([{"k": f"Trend size · {p['trend_pct']:g}% × {float(p['trend_vt_pct']):g}% ÷ {p['trade']} 20-day volatility",
+                "v": f"{last['vol'] * 100:.0f}% a year → {min(1.0, max(float(p.get('trend_min_pct', 25)) / 100, float(p['trend_pct']) / 100 * float(p['trend_vt_pct']) / 100 / max(last['vol'], 1e-9))) * 100:.0f}%"
+                     + (f" · held {last['w_trend'] * 100:.0f}%" if last["w_trend"] > 0 else " when the trend is on"),
+                "h": f"Between {float(p.get('trend_min_pct', 25)):g}% and 100%; resized when the target moves more than {float(p.get('trend_band_pct', 10)):g} points"}]
+              if float(p.get("trend_vt_pct") or 0) > 0 else []),
             {"k": f"Dip · {p['trade']} IBS", "v": f"{last['ibs']:.2f}" + (" · dip open" if last["dip"] else ""),
              "cls": "warn" if last["ibs"] < float(p["dip_ibs_max"]) else "",
              "h": f"Starts below {p['dip_ibs_max']:g} while {p['dip_symbol']} is above SMA{p['dip_ma']} and credit is healthy; ends above "
@@ -233,10 +271,12 @@ class HalfTrendDipStrategy(RegimeStrategy):
              "cls": "up" if last["dip_c"] > last["dip_ma"] else "dn"},
             {"k": f"Dip gate · credit LQD ÷ IEF vs SMA{p['credit_ma']}", "v": f"{last['credit_pct']:+.2f}%", "cls": "up" if last["credit"] else "dn"},
             {"k": "Money in " + p["trade"], "v": f"{pct}% from the next open"}]
-        tiles = [{"k": "both", "title": "In · both halves", "text": "Trend on and a dip open, yuan firm", "hold": f"100% {p['trade']}",
+        tiles = [{"k": "both", "title": "In · both halves", "text": "Trend on and a dip open, yuan firm",
+                  "hold": f"up to 100% {p['trade']}" if float(p.get("trend_vt_pct") or 0) > 0 else f"100% {p['trade']}",
                   "color": STATE_COLOR["both"]},
                  {"k": "trend", "title": "In · trend half", "text": f"{p['trend_symbol']} Supertrend up, {p['gate_symbol']} above SMA{p['fxi_ma']}",
-                  "hold": f"{p['trend_pct']:g}% {p['trade']}", "color": STATE_COLOR["trend"]},
+                  "hold": (f"{float(p.get('trend_min_pct', 25)):g}–100% {p['trade']} by volatility" if float(p.get("trend_vt_pct") or 0) > 0
+                           else f"{p['trend_pct']:g}% {p['trade']}"), "color": STATE_COLOR["trend"]},
                  {"k": "dip", "title": "In · dip half", "text": f"{p['trade']} IBS < {p['dip_ibs_max']:g}, up to {p['dip_days']} closes",
                   "hold": f"{p['dip_pct']:g}% {p['trade']}", "color": STATE_COLOR["dip"]},
                  {"k": "out", "title": "Out", "text": "No trend, no dip (or the yuan filter is off)", "hold": "cash", "color": STATE_COLOR["out"]}]
@@ -253,12 +293,15 @@ class HalfTrendDipStrategy(RegimeStrategy):
             a0, a1 = (w[i - 1] if i > 0 else w[i]), w[i]
             log_rows.append({"date": str(fr.index[i].date()), "close": num(r["t_c"]), "ibs": num(r["ibs"]), "st": "up" if r["st_up"] > 0.5 else "down",
                              "fxi": num((r["f_c"] / r["f_ma"] - 1) * 100), "yuan": "on" if r["yuan"] else "off",
-                             "credit": "ok" if r["credit"] else "weak", "held": num(r["w"] * 100), "state": r["state"],
+                             "credit": "ok" if r["credit"] else "weak", "vol": num(r["vol"] * 100), "held": num(r["w"] * 100), "state": r["state"],
                              "action": "no trade" if abs(a0 - a1) < 1e-9 else f"{'buy' if a1 > a0 else 'sell'} to {a1 * 100:.0f}% next open",
                              "changed": bool(i > 0 and abs(a1 - a0) > 1e-9), "from": sts[i - 1] if i > 0 else None})
         log_cols = [{"k": "close", "label": p["trade"], "fmt": "n2"}, {"k": "ibs", "label": "IBS", "fmt": "n2"},
                     {"k": "st", "label": f"{p['trend_symbol']} ST"}, {"k": "fxi", "label": f"{p['gate_symbol']} vs SMA{p['fxi_ma']} %", "fmt": "n1"},
-                    {"k": "yuan", "label": "Yuan"}, {"k": "credit", "label": "Credit"}, {"k": "held", "label": "Held %", "fmt": "n0"}]
+                    {"k": "yuan", "label": "Yuan"}, {"k": "credit", "label": "Credit"}]
+        if float(p.get("trend_vt_pct") or 0) > 0:
+            log_cols.append({"k": "vol", "label": "Vol %", "fmt": "n0"})
+        log_cols.append({"k": "held", "label": "Held %", "fmt": "n0"})
         label = f"IN · {pct}% {p['trade']} · {STATE_TEXT[s]}" if pct > 0 else f"OUT · cash" + (" (yuan filter off)" if s == "yuan_off" else "")
         return {"ok": True, "state": s, "label": label, "target": self.target_w(last["w"]),
                 "bar_time": self.close_ts(fr.index[-1]), "signal_time": self.close_ts(fr.index[k]), "price": num(last["t_c"]),
@@ -316,14 +359,17 @@ class HalfTrendDipStrategy(RegimeStrategy):
         return {"rules": [
             f"After each US close, only while USD/CNY's close is below its {p['yuan_ma']}-day average (the yuan is firm):",
             f"Trend half ({p['trend_pct']:g}%): hold {p['trade']} while {p['trend_symbol']}'s Supertrend ({p['st_atr']}, {p['st_mult']:g}) is up and "
-            f"{p['gate_symbol']} is above its {p['fxi_ma']}-day average.",
+            f"{p['gate_symbol']} is above its {p['fxi_ma']}-day average."
+            + (f" Sized by volatility: {p['trend_pct']:g}% × {float(p['trend_vt_pct']):g}% ÷ {p['trade']}'s 20-day volatility, between "
+               f"{float(p.get('trend_min_pct', 25)):g}% and 100%, resized when that moves more than {float(p.get('trend_band_pct', 10)):g} points."
+               if float(p.get("trend_vt_pct") or 0) > 0 else ""),
             f"Dip half ({p['dip_pct']:g}%): after {p['trade']} closes with IBS < {p['dip_ibs_max']:g} while {p['dip_symbol']} is above its {p['dip_ma']}-day "
             f"average and LQD ÷ IEF is above its {p['credit_ma']}-day average; held until a close with IBS > {p['exit_ibs']:g} or {p['dip_days']} closes.",
             "Otherwise cash. Orders at the next open."],
             "flow": f"{p['trend_symbol']} + {p['gate_symbol']} + {p['trade']} + USD/CNY + LQD ÷ IEF daily → {p['trade']} · cash",
             "tv": f"{p['trend_symbol']} daily: Supertrend {p['st_atr']}/{p['st_mult']:g}; {p['gate_symbol']}: SMA {p['fxi_ma']}; {p['trade']}: SMA "
                   f"{p['dip_ma']}, IBS = (close − low) / (high − low); USDCNY: SMA {p['yuan_ma']}",
-            "rule": f"Yuan firm → {p['trend_pct']:g}% while {p['trend_symbol']} ST{p['st_atr']}/{p['st_mult']:g} up & {p['gate_symbol']} > SMA{p['fxi_ma']}, "
+            "rule": f"Yuan firm → {('vol-sized ' + format(float(p['trend_vt_pct']), 'g') + '% target, ') if float(p.get('trend_vt_pct') or 0) > 0 else ''}{p['trend_pct']:g}% while {p['trend_symbol']} ST{p['st_atr']}/{p['st_mult']:g} up & {p['gate_symbol']} > SMA{p['fxi_ma']}, "
                     f"+ {p['dip_pct']:g}% on IBS < {p['dip_ibs_max']:g} dips (credit ok); else cash"}
 
     def backtest_run(self, now, cost, delay=0):

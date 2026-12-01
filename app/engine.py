@@ -88,14 +88,15 @@ def refresh_data(now, force=False):
     return errors
 
 
-HK_INDEXES = {"^HSI": ("Asia/Hong_Kong", "16:15")}   # index → (time zone, when its daily close is final)
+HK_INDEXES = {"^HSI": ("Asia/Hong_Kong", "16:15"),   # index → (time zone, when its daily close is final)
+              "^NSEI": ("Asia/Kolkata", "15:50")}     # Nifty 50: decides INDL's trend before the US open (17:20 Bangkok)
 LATE_FINAL = {"^VIX": "16:20"}   # US indexes that settle after 16:00 New York (VIX at 16:15): fetched again once settled
 
 
 def _daily_due(sym, now, last):
     if md.source() == "csv":
         return time.time() - last > 60
-    if sym in HK_INDEXES:                             # Hong Kong: its close (15:15 Bangkok) decides the CWEB crash buys
+    if sym in HK_INDEXES:                             # Hong Kong (15:15 Bangkok) and India (17:20): before the US open
         tz = ZoneInfo(HK_INDEXES[sym][0])
         loc = now.astimezone(tz)
         fin = datetime.combine(loc.date(), datetime.strptime(HK_INDEXES[sym][1], "%H:%M").time(), tz)

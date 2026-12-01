@@ -1,25 +1,56 @@
-<!--{"title": "CHAU · Half trend + half dip, yuan filter (S4)", "group": "The strategies"}-->
-# CHAU · Half trend + half dip, yuan filter (S4)
+<!--{"title": "CHAU · Vol-sized trend + half dip, yuan filter (S5)", "group": "The strategies"}-->
+# CHAU · Vol-sized trend + half dip, yuan filter (S5)
 
 This strategy trades **CHAU (Direxion Daily CSI 300 China A Share Bull 2X)**, a 2x ETF on the 300 largest companies listed in Shanghai and Shenzhen ("A-shares"). It reads its trend from **ASHR** (the 1x CSI 300 ETF) and **FXI** (large Chinese companies listed in Hong Kong), and its yuan filter from **USD/CNY**. CHAU has traded since April 2015, so the whole backtest runs on its real prices.
 
-It is **S4** of the CHAU research (26 Nov 2026), kept after round 4 found nothing better.
+It is **S5** of the CHAU research (round 5, 30 Nov 2026): S4 (rounds 1–4) with the **trend half sized by CHAU's volatility**.
+The signals are the same as S4. Same strategy in the bot (id `chau_s4`), so it stays in the pool: its settings moved to S5
+once on 30 Nov 2026 (Logs show the change).
 
 | | Rule |
 |---|---|
 | **Yuan filter** (both halves) | Trade only while **USD/CNY** is below its **50-day average**, meaning the yuan is firm. When it turns off, both halves go to cash |
-| **Trend half: 50%** | Hold while **ASHR's Supertrend (10, 2)** is up **and FXI** is above its **200-day average** |
+| **Trend part: 25–100%** | Hold while **ASHR's Supertrend (10, 2)** is up **and FXI** is above its **200-day average**. Size = **50% × 40% ÷ CHAU's 20-day volatility**, at least 25% and at most 100% (at 40% volatility a year it holds 50%; at 80%, 25%; at 20%, 100%). Set when a trend trade starts, then **resized only when that target moves more than 10 points** |
 | **Dip half: 50%** | After CHAU closes near its low (**IBS < 0.2**) while **CHAU** is above its **100-day average** and credit is healthy (**LQD ÷ IEF** above its 100-day average), buy. Sell at a close with **IBS > 0.8**, or after **5 closes** |
 | **Otherwise** | Cash |
 
 - **IBS** = (close − low) ÷ (high − low) of CHAU's day.
 - **Supertrend** is the TradingView indicator (ATR 10, factor 2), read on ASHR's daily bars.
-- The two halves add up: trend on and a dip open = 100%; only one = 50%.
+- The two parts add up, at most 100%: the trend part as sized, plus 50% while a dip is open.
+- **Volatility** = the standard deviation of CHAU's daily changes over 20 days (dividends added back), × √252.
+- **Why volatility sizing:** the size falls as CHAU gets wild during a trade. Sep–Oct 2024: volatility went 27% → 62% → 106%
+  and the trend part was cut from 74% to 32% before the 8 Oct 2024 crash. Sizing only at the start of a trade didn't help
+  (10-year fall −32%); resizing during it is what lowers the falls.
 - **Prices for the signals have dividends added back** (ASHR, FXI, CHAU, LQD, IEF), as in the research.
 - **Yuan timing:** the bot uses **that day's** USD/CNY close, read at 16:05 New York. The yuan's onshore market closes at 15:30 UTC, before the US close, so that day's rate is already known. The research's numbers depend on this. With the previous day's close instead, the 10-year result drops from +288% to +253% (setting *Yuan: use the close of*).
 - **Orders** go out at the next open, 5 lots 1 minute apart. A held position is traded back to its target after a 10-point drift.
 
 Added on 27 Nov 2026 **with no money** and LINE off. You allowed it on Live; run a **Webull test trade of CHAU** first (Go-live checklist).
+
+## S5 vs S4 (30 Nov 2026)
+
+The bot's own backtest of both on the same data (Yahoo daily prices to 27 Nov 2026, Webull's fee, cash earning nothing).
+Total profit / worst fall:
+
+| Period | **S5 (now)** | S4 (before) |
+|---|---|---|
+| 1 year | **+12.3%** / −4.7% | +9.4% / **−3.8%** |
+| 2 years | **+31.1%** / −8.3% | +27.6% / −8.2% |
+| 3 years | **+75.1% / −17.5%** | +71.5% / −24.4% |
+| 5 years | +94.6% / **−17.5%** | +94.6% / −24.4% |
+| 10 years | **+323.9% / −19.7%** (15.6% a year) | +287.7% / −24.4% (14.5% a year) |
+| First 5 of the 10 years | **+117.2%** / −17.6% | +98.7% / −17.0% |
+| Fee 0.30% a side, 10 years | **+215.5% / −22.0%** | +191.2% / −25.4% |
+| Every order a day late, 10 years | **+234.5% / −17.6%** | +191.6% / −20.7% |
+| Trades in 10 years | 336 | 294 |
+
+- More profit in every period (5 years the same) and a smaller worst fall from 3 years up. The last year's fall is 0.9
+  points deeper: a calm year, so the trend part was bigger.
+- Research checks: in 216 nearby S4-style rule sets, volatility sizing raised the risk-adjusted return every time and gave
+  a smaller fall over 3, 5 and 10 years in 90–100% of them. Not more profit in every window (5 years: 38%).
+- The research's plain share-and-cash account: 10 years +323.1% / −19.9%. The bot: +323.9% / −19.7%.
+
+The tables below are the S4 results from 27 Nov 2026, kept for reference.
 
 ## Backtest results
 

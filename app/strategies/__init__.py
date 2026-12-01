@@ -131,10 +131,13 @@ DEFAULTS = [
     # 26 Nov 2026 "CWEB (2x China internet): best buy/sell rules", Pick 4+: KWEB breakout + FXI above SMA200 (size 30% ÷ CWEB
     # volatility, 15% trailing stop), 100% at the US open after a Hang Seng close of −3% or worse (take-profit 4% at the next
     # open, else sold two days later) and a one-day 40% limit buy after a −1.75% to −3% close. Added with no money.
-    ("cweb_trend_crash", "hk_crash", "CWEB · Trend + Hang Seng crash buys", "#E03131",
+    # 30 Nov 2026 CWEB round 5: Pick 5 = Pick 4+ with a calm-market skip on big crashes (Hang Seng above SMA200 and VIX ≤ 20),
+    # small crashes only after a weak week (Hang Seng −2% over the 5 days before) at 60%, take-profit 3%. Same id (UPGRADES).
+    ("cweb_trend_crash", "hk_crash", "CWEB · Trend + Hang Seng crash buys, market filters (Pick 5)", "#E03131",
      {"trade": "CWEB", "signal": "KWEB", "gate": "FXI", "hk_index": "^HSI", "don_entry": 20, "don_exit": 15, "gate_ma": 200,
-      "target_vol_pct": 30.0, "vol_days": 20, "size_band_pct": 20.0, "trail_pct": 15.0, "big_drop_pct": 3.0, "tp_pct": 4.0,
-      "small_drop_pct": 1.75, "small_size_pct": 40.0, "small_limit_pct": 1.0, "cash_buffer_pct": 1.0, "rebalance_band_pct": 5.0}, {}),
+      "target_vol_pct": 30.0, "vol_days": 20, "size_band_pct": 20.0, "trail_pct": 15.0, "big_drop_pct": 3.0, "tp_pct": 3.0,
+      "calm_vix": 20.0, "calm_ma": 200, "small_weak_pct": 2.0,
+      "small_drop_pct": 1.75, "small_size_pct": 60.0, "small_limit_pct": 1.0, "cash_buffer_pct": 1.0, "rebalance_band_pct": 5.0}, {}),
     # 26 Nov 2026 "QPUX: two best strategies per window", round 3 Safe: 0.4 × one-day dip after a weak close of the quantum-stock
     # basket + 0.5 × trend (QPUX > SMA50, QQQ > SMA200, size 60% ÷ volatility) + 0.25 × RSI(2) bounce, every leg only while
     # Bitcoin is above its 100-day average. Added with no money.
@@ -146,10 +149,11 @@ DEFAULTS = [
     # 26 Nov 2026 "RAM (2x memory ETF): two best strategies", rule A (kept after round 2): hold RAM while MU and SMH are above
     # their close of 126 days ago, MU above its close of 20 days ago and SMH calm (20-day volatility at or below its 90th
     # percentile of 504 days); otherwise one-day buys after RAM closes near its low (IBS < 0.10). Added with no money.
-    ("ram_mom_calm", "momentum_calm", "RAM · Momentum + calm + one-day dips", "#F76707",
+    # 1 Dec 2026 RAM round 3: A2 = A with dip buys only while MU and SMH are up over 126 days. Same id (UPGRADES).
+    ("ram_mom_calm", "momentum_calm", "RAM · Momentum + calm + uptrend dips (A2)", "#F76707",
      {"trade": "RAM", "mom_symbols": "MU,SMH", "mom_days": 126, "fast_symbol": "MU", "fast_days": 20, "calm_symbol": "SMH", "vol_days": 20,
-      "vol_lookback": 504, "calm_pct": 90.0, "dip_ibs_max": 0.10, "model_basket": "MU:70,STX:15,WDC:15", "model_cost_pct": 18.5,
-      "cash_buffer_pct": 1.0, "rebalance_band_pct": 20.0}, {}),
+      "vol_lookback": 504, "calm_pct": 90.0, "dip_ibs_max": 0.10, "dip_need_mom": True, "model_basket": "MU:70,STX:15,WDC:15",
+      "model_cost_pct": 18.5, "cash_buffer_pct": 1.0, "rebalance_band_pct": 20.0}, {}),
     # 27 Nov 2026 UWM research rounds 2–3: rule A3 (IWM > EMA100, LQD credit, SPY > SMA200, vol < 35%, 99%) and rule R3
     # (IWM > EMA150, HYG credit, SPY, vol < 30%, XLY/XLP risk-on, 75%), each with calm IBS dips, half each in one position.
     # Added with no money.
@@ -165,9 +169,12 @@ DEFAULTS = [
       "model_cost_pct": 5.0, "cash_buffer_pct": 1.0, "rebalance_band_pct": 20.0}, {}),
     # 27 Nov 2026 CHAU research S4 (kept after round 4): half on ASHR Supertrend 10/2 + FXI > SMA200, half on CHAU IBS < 0.2 dips
     # (CHAU > SMA100, LQD/IEF > SMA100), both only while USD/CNY is below its SMA50. Added with no money.
-    ("chau_s4", "half_trend_dip", "CHAU · Half trend + half dip, yuan filter (S4)", "#C92A2A",
+    # 30 Nov 2026 CHAU round 5: S5 = S4 with the trend half sized by volatility (50% × 40% ÷ CHAU's 20-day volatility, 25–100%,
+    # resized on a 10-point move). Same id: existing copies move once (UPGRADES).
+    ("chau_s4", "half_trend_dip", "CHAU · Vol-sized trend + half dip, yuan filter (S5)", "#C92A2A",
      {"trade": "CHAU", "trend_symbol": "ASHR", "gate_symbol": "FXI", "dip_symbol": "CHAU", "yuan": "CNY=X", "trend_pct": 50.0,
-      "st_atr": 10, "st_mult": 2.0, "fxi_ma": 200, "dip_pct": 50.0, "dip_ibs_max": 0.2, "dip_ma": 100, "credit_ma": 100,
+      "st_atr": 10, "st_mult": 2.0, "fxi_ma": 200, "trend_vt_pct": 40.0, "trend_min_pct": 25.0, "trend_band_pct": 10.0,
+      "dip_pct": 50.0, "dip_ibs_max": 0.2, "dip_ma": 100, "credit_ma": 100,
       "exit_ibs": 0.8, "dip_days": 5, "yuan_ma": 50, "yuan_lag": 0, "cash_buffer_pct": 1.0, "rebalance_band_pct": 10.0}, {}),
     # 27 Nov 2026 MAGX research (rounds 1–3): half Strategy 1+, half Strategy 2++ in one position, signals from an equal-weight
     # Mag 7 basket. Added with no money.
@@ -184,9 +191,12 @@ DEFAULTS = [
       "model_cost_pct": 3.0, "cash_buffer_pct": 1.0, "rebalance_band_pct": 10.0}, {}),
     # 27 Nov 2026 AIBU research Strategy 2++ (rounds 1–4): AIBU 30/20-day breakout while calm (80th pct) and credit healthy,
     # 60% ÷ volatility; fast stop (−13% in 5 days → trend out 7 days); QQQ RSI2 < 6 one-day dips. Added with no money.
-    ("aibu_s2pp", "breakout_calm_dip", "AIBU · Breakout + calm + fast stop + dips (S2++)", "#1C7ED6",
+    # 30 Nov 2026 AIBU round 5: Strategy 2+++ — the dip also buys QQQ closes near the day's low (IBS < 0.10 with RSI2 < 10), and
+    # every dip waits for AIBU's own RSI2 < 20 (skips waterfall days, Sep 2001). Same id: existing copies move once (UPGRADES).
+    ("aibu_s2pp", "breakout_calm_dip", "AIBU · Breakout + calm + fast stop + smarter dips (S2+++)", "#1C7ED6",
      {"trade": "AIBU", "dip_symbol": "QQQ", "dc_entry": 30, "dc_exit": 20, "calm_q": 80.0, "credit_ma": 100, "vt_pct": 60.0,
-      "stop_pct": 13.0, "stop_days": 5, "stop_out": 7, "dip_rsi": 6.0, "dip_pct": 100.0, "model_basket": "IYW:70,FDN:30",
+      "stop_pct": 13.0, "stop_days": 5, "stop_out": 7, "dip_rsi": 6.0, "dip_ibs": 0.10, "dip_ibs_rsi": 10.0, "gate_rsi": 20.0,
+      "dip_pct": 100.0, "model_basket": "IYW:70,FDN:30",
       "model_beta": 2.26, "model_cost_pct": 4.0, "cash_buffer_pct": 1.0, "rebalance_band_pct": 20.0}, {}),
     # 27 Nov 2026 URAA research Strategy 1++ (rounds 1–4): three URA dip legs (trend dip, 4% 3-day drop, 8% crash at half size),
     # A and B confirmed by CCJ RSI2 < 30, each sold after URA's first up close. Added with no money.
@@ -194,6 +204,13 @@ DEFAULTS = [
      {"trade": "URAA", "signal": "URA", "confirm": "CCJ", "fast": 50, "slow": 200, "mom_days": 252, "a_spread_pct": 3.0, "a_rsi": 8.0,
       "drop_days": 3, "b_drop_pct": 4.0, "b_rsi": 10.0, "c_rsi": 30.0, "c_drop_pct": 8.0, "crash_rsi": 5.0, "c_pct": 50.0, "max_days": 5,
       "model_cost_pct": 14.0, "cash_buffer_pct": 1.0, "rebalance_band_pct": 20.0}, {}),
+    # 1 Dec 2026 INDL research round 3, S1++: India-leads gate (INDA/EEM > SMA100) with a month vote and the Nifty 50 in dollars
+    # on a Supertrend (read at India's close before the US open), or one day after SPY −1.5%; size capped at 55% ÷ INDL's
+    # volatility. Added with no money.
+    ("indl_s1pp", "india_gate", "INDL · India leads + Nifty-in-dollars trend + SPY dips, vol cap (S1++)", "#F08C00",
+     {"trade": "INDL", "gate_ma": 100, "vote_days": "15,21,30", "vote_need": 2, "gate_split": "2012-09-04", "st_atr": 20, "st_mult": 2.0,
+      "dip_pct": 1.5, "cap_vol_pct": 55.0, "vol_days": 20, "size_band_pct": 10.0, "model_cost_pct": 1.6, "cash_buffer_pct": 1.0,
+      "rebalance_band_pct": 20.0}, {}),
 ]
 # Earlier defaults: a strategy still on exactly these settings is moved to the new ones once (lower-cost versions, 26 Oct 2026:
 # IBS-dip T-bill half as cash + QLD IBS < 0.15; metals flat in cash instead of SGOV).
@@ -218,12 +235,42 @@ UPGRADES = [
     ("cash_parking_2026_10", "qld_tbdv",
      {"signal": "QQQ", "trade": "QLD", "cash_symbol": "BIL", "ma_days": 200, "rsi_len": 2, "rsi_buy": 5.0, "exit_ma": 5,
       "vol_gate_q": 80.0, "vol_days": 20}),
+    # 30 Nov 2026: AIBU S2++ → S2+++ (round 5). Bot backtest 10Y 51.3 / −25.3 (was 51.1 / −25.3), since Dec 2002 33.7 / −32.8
+    # (was 31.0 / −34.1), last year 82.6 vs 69.7; 2 and 3 years about 2 points lower.
+    ("aibu_s2ppp_2026_11", "aibu_s2pp",
+     {"trade": "AIBU", "dip_symbol": "QQQ", "dc_entry": 30, "dc_exit": 20, "calm_q": 80.0, "credit_ma": 100, "vt_pct": 60.0,
+      "stop_pct": 13.0, "stop_days": 5, "stop_out": 7, "dip_rsi": 6.0, "dip_pct": 100.0, "model_basket": "IYW:70,FDN:30",
+      "model_beta": 2.26, "model_cost_pct": 4.0, "cash_buffer_pct": 1.0, "rebalance_band_pct": 20.0}),
+    # 30 Nov 2026: CHAU S4 → S5 (round 5). Bot backtest 10 years +323.9% / −19.7% (was +287.7% / −24.4%).
+    ("chau_s5_2026_11", "chau_s4",
+     {"trade": "CHAU", "trend_symbol": "ASHR", "gate_symbol": "FXI", "dip_symbol": "CHAU", "yuan": "CNY=X", "trend_pct": 50.0,
+      "st_atr": 10, "st_mult": 2.0, "fxi_ma": 200, "dip_pct": 50.0, "dip_ibs_max": 0.2, "dip_ma": 100, "credit_ma": 100,
+      "exit_ibs": 0.8, "dip_days": 5, "yuan_ma": 50, "yuan_lag": 0, "cash_buffer_pct": 1.0, "rebalance_band_pct": 10.0}),
+    # 30 Nov 2026: CWEB Pick 4+ → Pick 5 (round 5). Bot backtest 10Y 45.5 / −19.7 (was 40.5 / −24.7).
+    ("cweb_pick5_2026_11", "cweb_trend_crash",
+     {"trade": "CWEB", "signal": "KWEB", "gate": "FXI", "hk_index": "^HSI", "don_entry": 20, "don_exit": 15, "gate_ma": 200,
+      "target_vol_pct": 30.0, "vol_days": 20, "size_band_pct": 20.0, "trail_pct": 15.0, "big_drop_pct": 3.0, "tp_pct": 4.0,
+      "small_drop_pct": 1.75, "small_size_pct": 40.0, "small_limit_pct": 1.0, "cash_buffer_pct": 1.0, "rebalance_band_pct": 5.0}),
+    # 1 Dec 2026: RAM A → A2 (round 3). Bot backtest (US-only model) since Dec 2002 34.2 / −65.9 (was 34.9 / −71.1).
+    ("ram_a2_2026_12", "ram_mom_calm",
+     {"trade": "RAM", "mom_symbols": "MU,SMH", "mom_days": 126, "fast_symbol": "MU", "fast_days": 20, "calm_symbol": "SMH", "vol_days": 20,
+      "vol_lookback": 504, "calm_pct": 90.0, "dip_ibs_max": 0.10, "model_basket": "MU:70,STX:15,WDC:15", "model_cost_pct": 18.5,
+      "cash_buffer_pct": 1.0, "rebalance_band_pct": 20.0}),
 ]
-UPGRADE_WHY = {"cash_parking_2026_10": "Parks in cash instead of BIL (each BIL round trip cost 0.22% in fees)"}
+UPGRADE_WHY = {"cash_parking_2026_10": "Parks in cash instead of BIL (each BIL round trip cost 0.22% in fees)",
+               "aibu_s2ppp_2026_11": "S2+++ (AIBU research round 5): smarter dip buys, same trend, size and fast stop",
+               "chau_s5_2026_11": "S5 (CHAU research round 5): the trend half sized by CHAU's volatility, same signals",
+               "cweb_pick5_2026_11": "Pick 5 (CWEB research round 5): calm-market skip on big crashes, small crashes only after a weak week",
+               "ram_a2_2026_12": "A2 (RAM research round 3): dip buys only while MU and SMH are up over 126 days"}
+# The default name that goes with the old settings: renamed with the upgrade (a name you changed is kept).
+UPGRADE_NAMES = {"aibu_s2ppp_2026_11": "AIBU · Breakout + calm + fast stop + dips (S2++)",
+                 "chau_s5_2026_11": "CHAU · Half trend + half dip, yuan filter (S4)",
+                 "cweb_pick5_2026_11": "CWEB · Trend + Hang Seng crash buys",
+                 "ram_a2_2026_12": "RAM · Momentum + calm + one-day dips"}
 # Added with LINE alerts off: they hold no money until you move some to them (turn LINE on in the strategy when you do).
 QUIET_DEFAULTS = {"usd_smh_ibs", "rom_vol_ibs", "gold_trend_calm", "silver_gold_ok", "silver_lead_1x", "ddm_calm_guard",
                   "sso_calm_guard", "rxl_calm_guard", "usd_trend_split", "qld_split_2c",
-                  "rom_split_2c", "sso_macd_calm", "rxl_ichi_calm", "cweb_trend_crash", "qpux_safe", "ram_mom_calm", "uwm_a3_r3", "tsxu_2plus", "chau_s4", "magx_s1p_s2pp", "bib_blend_v", "aibu_s2pp", "uraa_s1pp"}
+                  "rom_split_2c", "sso_macd_calm", "rxl_ichi_calm", "cweb_trend_crash", "qpux_safe", "ram_mom_calm", "uwm_a3_r3", "tsxu_2plus", "chau_s4", "magx_s1p_s2pp", "bib_blend_v", "aibu_s2pp", "uraa_s1pp", "indl_s1pp"}
 PALETTE = ["#3DC9C0", "#E8875A", "#E46AA8", "#9BCB4E", "#F2C14E", "#5B8DEF", "#B084F5"]
 
 
@@ -277,6 +324,8 @@ def upgrade_defaults() -> list:
         if cls.merge_params(r["params"]) != cls.merge_params(old):
             continue                                    # changed by you: left alone
         db.run("UPDATE strategies SET params=?, updated_at=? WHERE id=?", (json.dumps(new[4]), int(time.time()), sid))
+        if UPGRADE_NAMES.get(key) and r["name"] == UPGRADE_NAMES[key]:
+            db.run("UPDATE strategies SET name=? WHERE id=?", (new[2], sid))
         changes = {k: v for k, v in cls.merge_params(new[4]).items() if cls.merge_params(old).get(k) != v}
         db.add_event("info", "strategy", f"{r['name']}: settings updated to the new default",
                      UPGRADE_WHY.get(key, "Lower-cost version (Webull fee 0.107% per trade)") + ": " + ", ".join(f"{k} → {v if v != '' else 'cash'}" for k, v in changes.items()),

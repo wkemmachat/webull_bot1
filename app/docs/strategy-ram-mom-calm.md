@@ -1,15 +1,57 @@
-<!--{"title": "RAM · Momentum + calm + one-day dips", "group": "The strategies"}-->
-# RAM · Momentum + calm + one-day dips
+<!--{"title": "RAM · Momentum + calm + uptrend dips (A2)", "group": "The strategies"}-->
+# RAM · Momentum + calm + uptrend dips (A2)
 
 This strategy trades **RAM (Roundhill T-REX 2x Long DRAM Daily Target ETF)**, a 2x ETF on DRAM, Roundhill's actively managed memory-chip fund. DRAM holds Micron (about 28%), Samsung (26%), SK Hynix (21%), Sandisk, Seagate, Western Digital, Kioxia and others. During US hours it moves mostly with **Micron (MU)**: the Korean and Japanese stocks are closed then.
 
 | State | Rule | Holds |
 |---|---|---|
 | **In · momentum + calm** | **MU and SMH** are both above their close of **126 trading days** ago, **MU** is above its close of **20 days** ago, **and** SMH is **calm** | **100% RAM** |
-| **In · one-day dip** | The hold rule is off and RAM closes near its low (**IBS < 0.10**) | 100% RAM, bought at the next open and sold at the open after |
+| **In · one-day dip** | The hold rule is off **but MU and SMH are still up over 126 days** (the 20-day or calm check failed), and RAM closes near its low (**IBS < 0.10**) | 100% RAM, bought at the next open and sold at the open after |
 | **Out** | Neither | Cash |
 
-This is **rule A** of the research *RAM (2x memory ETF): two best strategies* (26 Nov 2026). Round 2 then tested about 460,000 variations and found none that held up better, so A was kept. You chose A over rule B (vol-sized, no dips), which had smaller falls and was less hurt by late fills.
+This is **rule A2** of the RAM research, round 3 (30 Nov 2026): rule A (26 Nov 2026, in the bot until 1 Dec) with one
+change — **dip buys only while the slow trend is up**. Same strategy in the bot (id `ram_mom_calm`), so it stays in the pool:
+its settings moved to A2 once on 1 Dec 2026 (Logs show the change).
+
+## A2 vs A (1 Dec 2026)
+
+**Why the change.** Round 3 rebuilt RAM back to 2003 *with its Korean stocks* (SK Hynix and Samsung are about half of the
+fund). On that history A's dip buys on days when the trend was down **lost money: −7% a year** (−19% a year in 2003–13), while
+the trend-holding days made +36% a year. Taking dips only while MU and SMH are up over 126 days:
+
+| Research, RAM rebuilt with Korean stocks | A2 | A |
+|---|---|---|
+| 10 years | 78.5% / **−52.8%** | 79.7% / −62.5% |
+| Since Feb 2003 | **43.5% / −52.8%** | 26.7% / −78.7% |
+| 2003–2013 (never used to choose A) | **27.8% / −43.3%** | 4.5% / −78.7% |
+| Every order a day late, since 2003 | **21.9%** | 12.8% |
+
+In 8,064 paired rules the same change raised the since-2003 return in 100% and cut the fall in 100% on this history.
+
+**The bot's own backtest shows a smaller gain**, because its model of RAM before June 2026 has US stocks only (Micron 70%,
+Seagate 15%, Western Digital 15%), and on US stocks the any-day dips did better. Bot backtest to 27 Nov 2026 (return a year;
+1 year is the total / worst fall):
+
+| Period | **A2 (now)** | A (before) |
+|---|---|---|
+| 1 year | **+798% / −52.7%** | +756% / −62.5% |
+| 3 years | **+247% / −52.7%** | +224% / −62.5% |
+| 5 years | +97.9% / **−55.3%** | +102.4% / −62.5% |
+| 10 years | +65.5% / **−55.3%** | +73.8% / −62.5% |
+| Nov 2016 – Nov 2024 (before the boom) | +19.4% / −55.3% | **+29.3% / −44.5%** |
+| 2003–2013 | **+18.8% / −65.9%** | +15.9% / −71.1% |
+| Since Dec 2002 | +34.2% / **−65.9%** | +34.9% / −71.1% |
+| Since RAM listed (real prices) | **−23.6%** | −31.7% |
+| Fee 0.25%, since 2002 | **+30.7% / −68.9%** | +28.5% / −73.8% |
+| Trades in 10 years | 261 | 401 |
+
+- Smaller worst falls in every period but one, about the same return since 2002, fewer trades.
+- Weaker in 2016–2024 on the US-only model (−10 points a year, a deeper fall): there US memory dips worked; with the Korean
+  stocks RAM actually holds, they did not.
+- Since RAM listed on real prices, A2 lost less (−23.6% against −31.7%).
+- The research's long-run planning figure: **about 35–40% a year**, with falls of 50% or more.
+
+The sections below were written for rule A (26 Nov 2026); everything except the dip rule is unchanged.
 
 Added on 26 Nov 2026 **with no money** and LINE off. You allowed it on Live, but first:
 - run a **Webull test trade of RAM** (Go-live checklist);

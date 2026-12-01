@@ -55,3 +55,34 @@ def test_live_evaluation_and_backtest_run(clean):
     assert [c["id"] for c in ch["charts"]] == ["signal", "dip"]
     cols, rows, worst = s.check_table(NOW, 8)
     assert rows and worst < 1e-6
+
+
+def test_s2ppp_dips_ibs_trigger_and_aibu_gate(clean):
+    """S2+++ (30 Nov 2026): QQQ RSI2 < 6, or IBS < 0.10 with RSI2 < 10; and only while AIBU's own RSI2 < 20."""
+    s = S.get("aibu_s2pp")
+    p = s.params
+    assert p["dip_ibs"] == 0.10 and p["gate_rsi"] == 20.0 and "S2+++" in s.name
+    fr = s.frame(NOW)
+    fr = fr[fr["ok"]]
+    r2, ibs, g = fr["rsi2"].values, fr["ibs"].values, fr["t_rsi2"].values
+    want = ((r2 < 6) | ((ibs < 0.10) & (r2 < 10))) & (g < 20)
+    assert (fr["dip"].values == want).all()
+    old = dict(p, dip_ibs=0.0, gate_rsi=0.0)                          # S2++: QQQ RSI2 < 6 alone
+    fr0 = B.signals(fr[["t_o", "t_h", "t_l", "t_c"]].rename(columns=lambda c: c[2:]), *_data(s), old)
+    assert (fr0.loc[fr0["ok"], "dip"].values == (fr0.loc[fr0["ok"], "rsi2"].values < 6)).all()
+    assert "IBS < 0.10" in B.dip_rule(p) and "AIBU RSI2 < 20" in B.dip_rule(p) and B.dip_rule(old) == "QQQ RSI2 < 6"
+    ch = s.chart(NOW, "8M")
+    assert [x["id"] for x in ch["charts"][1]["panes"]] == ["rsi", "ibs"]
+
+
+def test_s2pp_copies_move_to_s2ppp_once(clean):
+    import json
+    from app import db
+    key, sid, old = next(u for u in S.UPGRADES if u[1] == "aibu_s2pp")
+    db.run("UPDATE strategies SET params=?, name=? WHERE id=?", (json.dumps(old), S.UPGRADE_NAMES[key], sid))
+    db.set_state("upgrades_done", [t for t in (db.get_state("upgrades_done") or []) if t != f"{key}:{sid}"])
+    assert S.upgrade_defaults() == ["aibu_s2pp"]
+    s = S.get("aibu_s2pp")
+    assert s.params["gate_rsi"] == 20.0 and s.name.endswith("(S2+++)")
+    db.run("UPDATE strategies SET params=? WHERE id=?", (json.dumps(old), sid))
+    assert S.upgrade_defaults() == []                                  # once only

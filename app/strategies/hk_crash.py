@@ -16,6 +16,12 @@ Three parts; the strategy holds the LARGEST of them, otherwise cash.
              the next open.
 The Hang Seng's move counts for the US session of the same calendar date (a day the US market is closed it does nothing).
 
+Pick 5 (round 5, 30 Nov 2026) adds two filters (both off at 0) and moves two settings (take-profit 3%, small size 60%):
+  calm skip   no big-crash buy when the Hang Seng's close is above its SMA(calm_ma) and VIX's previous close is calm_vix or
+              below (a sharp drop in a calm market tends to keep falling)
+  weak weeks  a small-crash buy only when the Hang Seng had fallen more than small_weak_pct over the 5 sessions before
+              (close of D−1 against D−6)
+
 One walk over the days (walk) gives every session's parts; the live target, the history, the chart and the backtest all
 read it, so the backtest trades exactly what the bot trades.
 """
@@ -107,6 +113,15 @@ def signals(cw, kw, fx, hs, p) -> pd.DataFrame:
     fr["vol"] = vol.values
     fr["hs_ret"] = hret.values
     fr["hs_c"] = hsc.reindex(idx).values
+    fr["hs_ma"] = hsc.rolling(int(p.get("calm_ma") or 200)).mean().reindex(idx).values
+    fr["hs_5d"] = (hsc.shift(1) / hsc.shift(6) - 1).reindex(idx).values
+    vix = p.get("_vix")
+    if vix is not None and len(vix):
+        vix = vix.dropna().sort_index()
+        pos = np.searchsorted(vix.index.values, pd.DatetimeIndex(idx).values, side="left") - 1      # the US close before
+        fr["vix_prev"] = np.where(pos >= 0, vix.values[np.clip(pos, 0, None)], np.nan)
+    else:
+        fr["vix_prev"] = np.nan
     trail, band = float(p["trail_pct"]) / 100, float(p["size_band_pct"]) / 100
     kvol = float(p["target_vol_pct"]) / 100
     n = len(fr)
@@ -157,8 +172,10 @@ def walk(fr: pd.DataFrame, p) -> pd.DataFrame:
     tp, big_d, small_d = float(p["tp_pct"]) / 100, -float(p["big_drop_pct"]) / 100, -float(p["small_drop_pct"]) / 100
     ssz, lim = float(p["small_size_pct"]) / 100, float(p["small_limit_pct"]) / 100
     o, l, c, g, tw = (fr[k].values.astype(float) for k in ("o", "l", "c", "hs_ret", "tw"))
+    cvix, weak = float(p.get("calm_vix") or 0), float(p.get("small_weak_pct") or 0) / 100
+    hsc_, hsm, h5, vp = (fr[k].values.astype(float) if k in fr else np.full(n, np.nan) for k in ("hs_c", "hs_ma", "hs_5d", "vix_prev"))
     cols = {k: np.zeros(n) for k in ("trend", "open_w", "w", "fill_px", "limit", "buy_open")}
-    flags = {k: np.zeros(n, dtype=bool) for k in ("tp", "tp_wait", "big", "big_new", "small", "fill")}
+    flags = {k: np.zeros(n, dtype=bool) for k in ("tp", "tp_wait", "big", "big_new", "small", "fill", "big_skip", "small_skip")}
     left, buy = 0, np.nan
     for i in range(n):
         cols["trend"][i] = tw[i - 1] if i > 0 else 0.0
@@ -173,14 +190,19 @@ def walk(fr: pd.DataFrame, p) -> pd.DataFrame:
                 left -= 1
         gi = g[i]
         if not np.isnan(gi) and gi <= big_d + 1e-12:
-            left, buy = 2, o[i]
-            flags["big_new"][i] = True
+            if cvix > 0 and hsc_[i] > hsm[i] and vp[i] <= cvix:          # calm market (NaN compares False: no skip)
+                flags["big_skip"][i] = True
+            else:
+                left, buy = 2, o[i]
+                flags["big_new"][i] = True
         flags["big"][i] = left > 0
         cols["buy_open"][i] = buy if left else np.nan
         ow = max(cols["trend"][i], 1.0 if left else 0.0)
         cols["open_w"][i] = ow
         w = ow
-        if not np.isnan(gi) and big_d < gi <= small_d + 1e-12 and i > 0 and ssz > 0:
+        if not np.isnan(gi) and big_d < gi <= small_d + 1e-12 and i > 0 and ssz > 0 and weak > 0 and not h5[i] < -weak:
+            flags["small_skip"][i] = True                                   # not a weak week: no small-crash buy
+        elif not np.isnan(gi) and big_d < gi <= small_d + 1e-12 and i > 0 and ssz > 0:
             flags["small"][i] = True
             cols["limit"][i] = c[i - 1] * (1 - lim)
             if ow < ssz and not np.isnan(l[i]) and l[i] <= cols["limit"][i]:
@@ -234,6 +256,12 @@ class HkCrashStrategy(RegimeStrategy):
          "max": 100, "group": "Crash buys"},
         {"key": "small_limit_pct", "label": "Small crash: limit below the previous close (%)", "kind": "float", "default": 1.0, "min": 0,
          "max": 10, "group": "Crash buys"},
+        {"key": "calm_vix", "label": "Big crash: skip in a calm market — VIX's previous close at or below (0 = off)", "kind": "float",
+         "default": 0.0, "min": 0, "max": 80, "group": "Crash buys", "help": "Only while the Hang Seng is above its average below (Pick 5: 20)"},
+        {"key": "calm_ma", "label": "Calm market: Hang Seng above its SMA (days)", "kind": "int", "default": 200, "min": 20, "max": 400,
+         "group": "Crash buys"},
+        {"key": "small_weak_pct", "label": "Small crash: only after the Hang Seng fell more than (% over the 5 days before, 0 = always)",
+         "kind": "float", "default": 0.0, "min": 0, "max": 20, "group": "Crash buys", "help": "Pick 5: 2"},
         {"key": "cash_buffer_pct", "label": "Cash buffer %", "kind": "float", "default": 1.0, "min": 0, "max": 20, "group": "Money"},
         {"key": "rebalance_band_pct", "label": "Rebalance band %", "kind": "float", "default": 5.0, "min": 1, "max": 50, "group": "Money",
          "help": "Between signals, trade back to the target when the holding drifts this far from it (the research kept the "
@@ -245,11 +273,14 @@ class HkCrashStrategy(RegimeStrategy):
         p = self.params
         return list(dict.fromkeys([p["trade"], p["signal"], p["gate"]]))
 
+    def _vix_on(self):
+        return float(self.params.get("calm_vix") or 0) > 0
+
     def data_needs(self):
-        return [(s, "1d") for s in self.read_symbols() + [self.params["hk_index"]]]
+        return [(s, "1d") for s in self.read_symbols() + [self.params["hk_index"]] + (["^VIX"] if self._vix_on() else [])]
 
     def history_symbols(self):
-        return self.read_symbols() + [self.params["hk_index"]]
+        return self.read_symbols() + [self.params["hk_index"]] + (["^VIX"] if self._vix_on() else [])
 
     def bench_extra(self):
         return [self.params["signal"]]
@@ -342,6 +373,11 @@ class HkCrashStrategy(RegimeStrategy):
                     if bar and bar.get("open"):
                         o = float(bar["open"])
                 cw = pd.concat([cw, pd.DataFrame({"o": [o], "h": [np.nan], "l": [np.nan], "c": [np.nan], "v": [0.0]}, index=[t])])
+        if self._vix_on():
+            v = md.daily_closed("^VIX", now)
+            if v is None or v.empty:
+                raise md.DataError("No daily bars of VIX (^VIX)")
+            p = {**p, "_vix": v[~v.index.duplicated(keep="last")]["c"].astype(float)}
         fr = signals(cw, kw, fx, hs, p)
         if len(fr) < 30 or not fr["ok"].any():
             raise md.DataError(f"Need {int(p['gate_ma']) + 2} daily bars of {p['gate']} and {int(p['don_entry']) + 2} of {p['signal']}")
@@ -498,6 +534,22 @@ class HkCrashStrategy(RegimeStrategy):
                        "cls": "dn" if hk_known and fr["hs_ret"].iloc[live] <= -float(p["small_drop_pct"]) / 100 else "",
                        "h": f"≤ −{p['big_drop_pct']:g}%: buy 100% at the US open; −{p['small_drop_pct']:g}% to −{p['big_drop_pct']:g}%: "
                             f"limit buy {p['small_size_pct']:g}% at 1% under the previous close"})
+        cv, wk = float(p.get("calm_vix") or 0), float(p.get("small_weak_pct") or 0)
+        if cv > 0:
+            calm = bool(fr["hs_c"].iloc[live] > fr["hs_ma"].iloc[live] and fr["vix_prev"].iloc[live] <= cv) if hk_known else None
+            hs_vs = (f"Hang Seng {(fr['hs_c'].iloc[live] / fr['hs_ma'].iloc[live] - 1) * 100:+.1f}% vs SMA{int(p.get('calm_ma') or 200)}"
+                     if hk_known and fr["hs_ma"].iloc[live] == fr["hs_ma"].iloc[live] else "Hang Seng not closed yet")
+            checks.append({"k": "Calm-market skip (big crash)", "v": f"{hs_vs} · VIX {fr['vix_prev'].iloc[live]:.1f}"
+                           + (" · calm: a big crash would NOT be bought" if calm else " · not calm: a big crash would be bought" if calm is False else ""),
+                           "cls": "warn" if calm else "",
+                           "h": f"No big-crash buy while the Hang Seng is above its {int(p.get('calm_ma') or 200)}-day average and VIX's previous close is {cv:g} or below"})
+        if wk > 0:
+            h5 = fr["hs_5d"].iloc[live]
+            checks.append({"k": "Weak week (small crash)", "v": (f"Hang Seng {h5 * 100:+.1f}% over the 5 days before · "
+                                                                  + ("weak: a small crash would be bought" if h5 < -wk / 100 else "a small crash would be skipped"))
+                           if h5 == h5 else "—", "h": f"A small-crash buy only after the Hang Seng fell more than {wk:g}% over the 5 sessions before"})
+        if wl["big_skip"]:
+            checks.append({"k": "Crash buy", "v": "skipped: calm market (Hang Seng above its average, VIX low)", "cls": "warn"})
         if wl["big"]:
             bo = W["buy_open"].iloc[live]
             if wl["big_new"]:
@@ -517,8 +569,9 @@ class HkCrashStrategy(RegimeStrategy):
                   f"SMA{p['gate_ma']}", "hold": f"{p['target_vol_pct']:g}% ÷ volatility in {p['trade']} (≤100%)", "color": STATE_COLOR["trend"]},
                  {"k": "crash", "title": "In · Hang Seng crash", "text": f"Hang Seng closed ≤ −{p['big_drop_pct']:g}%: bought at the US open; "
                   f"sold at the next open if up {p['tp_pct']:g}%, else the open after", "hold": f"100% {p['trade']}", "color": STATE_COLOR["crash"]},
-                 {"k": "small", "title": "In · small crash (1 day)", "text": f"Hang Seng −{p['small_drop_pct']:g}% to −{p['big_drop_pct']:g}%: limit "
-                  f"1% under the previous close, sold at the next open", "hold": f"{p['small_size_pct']:g}% {p['trade']}", "color": STATE_COLOR["small"]},
+                 {"k": "small", "title": "In · small crash (1 day)", "text": f"Hang Seng −{p['small_drop_pct']:g}% to −{p['big_drop_pct']:g}%"
+                  + (f" after a weak week (−{float(p['small_weak_pct']):g}%+)" if float(p.get("small_weak_pct") or 0) > 0 else "")
+                  + ": limit 1% under the previous close, sold at the next open", "hold": f"{p['small_size_pct']:g}% {p['trade']}", "color": STATE_COLOR["small"]},
                  {"k": "stopped", "title": "Out · trailing stop", "text": f"{p['trade']} closed {p['trail_pct']:g}% under the run's high",
                   "hold": "cash (crash buys still count)", "color": STATE_COLOR["stopped"]},
                  {"k": "out", "title": "Out", "text": "No trend, no crash", "hold": "cash", "color": STATE_COLOR["out"]}]
@@ -658,12 +711,17 @@ class HkCrashStrategy(RegimeStrategy):
             rules.append(f"Trailing stop on the trend part: a close {p['trail_pct']:g}% below the highest close since the trend run began ends it "
                          "until the trend signal turns off and on again.")
         rules += [f"After Hong Kong's close (15:00 Bangkok): the Hang Seng down {p['big_drop_pct']:g}% or more → 100% {p['trade']} at that day's "
-                  f"US open; sold at the next open if {p['trade']} opens {p['tp_pct']:g}% or more above the buy, otherwise at the open after.",
-                  f"Hang Seng down {p['small_drop_pct']:g}% to {p['big_drop_pct']:g}% → a limit buy for {p['small_size_pct']:g}% at "
+                  f"US open; sold at the next open if {p['trade']} opens {p['tp_pct']:g}% or more above the buy, otherwise at the open after."
+                  + (f" Not bought in a calm market: the Hang Seng above its {int(p.get('calm_ma') or 200)}-day average and VIX's previous close "
+                     f"{float(p['calm_vix']):g} or below." if float(p.get("calm_vix") or 0) > 0 else ""),
+                  f"Hang Seng down {p['small_drop_pct']:g}% to {p['big_drop_pct']:g}%"
+                  + (f", after it fell more than {float(p['small_weak_pct']):g}% over the 5 sessions before," if float(p.get("small_weak_pct") or 0) > 0 else "")
+                  + f" → a limit buy for {p['small_size_pct']:g}% at "
                   f"{p['small_limit_pct']:g}% under {p['trade']}'s previous close, that day only; a fill is sold at the next open.",
                   "The strategy holds the largest of the parts; otherwise cash."]
         return {"rules": rules,
-                "flow": f"{p['signal']} breakout + {p['gate']} SMA{p['gate_ma']} + Hang Seng close → {p['trade']} · cash",
+                "flow": f"{p['signal']} breakout + {p['gate']} SMA{p['gate_ma']} + Hang Seng close" + (" + VIX" if float(p.get("calm_vix") or 0) > 0 else "")
+                        + f" → {p['trade']} · cash",
                 "tv": f'{p["signal"]} daily: "Donchian Channels" length {p["don_entry"]} (and {p["don_exit"]} for the exit); '
                       f'{p["gate"]} daily: "Moving Average" length {p["gate_ma"]}; HSI daily change',
                 "rule": f"{p['trade']}: {p['signal']} breakout and {p['gate']} > SMA{p['gate_ma']} (size {p['target_vol_pct']:g}% ÷ vol, "

@@ -1,6 +1,32 @@
 <!--{"title": "Design decisions", "group": "Help"}-->
 # Design decisions (October 2026)
 
+- **INDL S1++ added** (1 Dec 2026, INDL research round 3, your request: the most profitable rule): new type `india_gate`
+  ([page](#/docs/strategy-indl-s1pp)). Holds INDL while INDA/EEM is above its 100-day average and up over the month (2 of
+  15/21/30 days) and the Nifty 50 in dollars is in a Supertrend (20, 2) uptrend at India's close, or for one day after SPY
+  −1.5%; size at most 55% ÷ INDL's volatility. New in the bot: the Nifty 50 refreshed after India's close (17:20 Bangkok),
+  USD/INR, an India exposure group, INDL's 3x years converted to 2x in the backtest. Bot backtest: 10 years +479.9% / −15.5%,
+  since 2008 11.5% a year / −44.0%. The research advised half size (S2++) or S1++ at reduced size. Added with no money.
+- **RAM A → A2** (1 Dec 2026, RAM research round 3, your request): one change — the one-day dip buys only while MU and SMH
+  are up over 126 days. With RAM rebuilt back to 2003 including its Korean stocks, A's dips on down-trend days lost money
+  (−7% a year); A2 made 43.5% / −52.8% since 2003 against A's 26.7% / −78.7%. The bot's own backtest models RAM from US stocks
+  only and shows less: since 2002 34.2% / −65.9% (was 34.9% / −71.1%), 10 years 65.5% / −55.3% (was 73.8% / −62.5%), smaller
+  falls in every period but 2016–24. Same strategy id, so it stays in the pool ([RAM A2](#/docs/strategy-ram-mom-calm)).
+- **CHAU S4 → S5** (30 Nov 2026, CHAU research round 5, your request): the same signals; the trend half is now sized by
+  CHAU's volatility (50% × 40% ÷ its 20-day volatility, 25–100%, resized on a 10-point move). The bot's backtest over 10 years:
+  +323.9% / −19.7% (was +287.7% / −24.4%); more profit in every period (5 years equal) and smaller falls from 3 years up; the
+  last year's fall 0.9 points deeper. Same strategy id, so it stays in the pool ([CHAU S5](#/docs/strategy-chau-s4)).
+- **CWEB Pick 4+ → Pick 5** (30 Nov 2026, CWEB research round 5, your request): no big-crash buy in a calm market (Hang Seng
+  above its 200-day average and VIX's previous close 20 or below); small-crash buys only after a weak week (Hang Seng −2% over
+  the 5 sessions before), at 60% instead of 40%; take-profit 3% instead of 4%. The trend part is the same. The bot's backtest:
+  10 years 45.5% / −19.7% (was 40.5% / −24.7%), 3 years 31.4% / −12.7% (was 24.0% / −15.1%), the last year the same with a
+  smaller fall; about half the trades. Same strategy id, so it stays in the pool ([CWEB Pick 5](#/docs/strategy-cweb-trend-crash)).
+- **AIBU S2++ → S2+++** (30 Nov 2026, AIBU research round 5, your request): only the dip buys changed. A dip now also buys
+  QQQ closes near the day's low (IBS < 0.10 with RSI2 < 10), and every dip waits for AIBU's own RSI2 < 20, which skips
+  waterfall days (Sep 2001). The bot's backtest: 10 years 51.3% / −25.3% (was 51.1% / −25.3%), since Dec 2002 33.7% / −32.8%
+  (was 31.0% / −34.1%), the last year +82.6% (was +69.7%); 2 and 3 years about 2 points lower. The research's 2000–02 rebuild:
+  worst fall −36.6% instead of −51.5% (bot model). Same strategy id, so it stays in the pool; the settings moved once
+  ([AIBU S2+++](#/docs/strategy-aibu-s2pp)).
 - **Pool alerts and the LINE budget** (28 Nov 2026, your request): (1) *Good time to add extra money* when the pool backtest
   of today's members passes its 80th percentile fall (ranked against past days only), once per fall, again after the 70th;
   from the first day of such falls since 2005 the pool was higher a year later almost every time. (2) A *monthly add

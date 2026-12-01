@@ -6,7 +6,9 @@ After each US close (signal at the close, trade at the next open), from AIBU's o
   gates     AIBU calm (20-day volatility at or below its calm_q percentile of 252 days) AND LQD ÷ IEF above its SMA(credit_ma)
   size      min(1, vt ÷ AIBU's 20-day volatility)
   stop      AIBU's stop_days-day change below −stop_pct → the trend part is in cash for stop_out trading days (dips still allowed)
-  dip       QQQ's RSI2 (Wilder) closes below dip_rsi → 100% for one day (held while each close repeats it)
+  dip       QQQ's RSI2 (Wilder) closes below dip_rsi, or (S2+++, 30 Nov 2026) QQQ's IBS below dip_ibs with its RSI2 below
+            dip_ibs_rsi; and, when gate_rsi is set, AIBU's own RSI2 below gate_rsi → 100% for one day (held while each close
+            repeats it). The AIBU gate skips waterfall days where QQQ is oversold but AIBU is not yet (Sep 2001).
   held      the larger of the trend part and the dip
 Before AIBU listed (May 2024) the backtest models it as model_beta × an IYW/FDN mix's daily move minus model_cost_pct a year.
 """
@@ -81,8 +83,12 @@ def signals(tr: pd.DataFrame, data: dict, p) -> pd.DataFrame:
     la = data["LQD"]["c"].astype(float) / data["IEF"]["c"].astype(float)
     fr["credit_pct"] = ((la / la.rolling(int(p["credit_ma"])).mean() - 1) * 100).reindex(idx).values
     fr["chg"] = ((C / C.shift(int(p["stop_days"])) - 1) * 100).values
-    q = data[p["dip_symbol"]]["c"].astype(float)
+    qd = data[p["dip_symbol"]]
+    q = qd["c"].astype(float)
     fr["rsi2"] = rsi(q, 2).reindex(idx).values
+    rng = (qd["h"].astype(float) - qd["l"].astype(float))
+    fr["ibs"] = ((q - qd["l"].astype(float)) / rng.where(rng > 0)).reindex(idx).values
+    fr["t_rsi2"] = rsi(C, 2).values
     need = ["dc_hi", "dc_lo", "vol_q", "credit_pct", "chg", "rsi2"]
     ok = ~fr[need].isna().any(axis=1).values
     n = len(fr)
@@ -109,12 +115,28 @@ def signals(tr: pd.DataFrame, data: dict, p) -> pd.DataFrame:
     trend = on_arr & calm & credit
     vol = np.where(fr["vol"].values > 0, fr["vol"].values, np.inf)
     tw = np.where(trend & ~stop, np.minimum(1.0, float(p["vt_pct"]) / 100 / vol), 0.0)
-    dip = ok & (fr["rsi2"].values < float(p["dip_rsi"]))
+    r2 = fr["rsi2"].values
+    dip = r2 < float(p["dip_rsi"])
+    if float(p.get("dip_ibs") or 0) > 0:
+        dip = dip | ((np.nan_to_num(fr["ibs"].values, nan=1.0) < float(p["dip_ibs"])) & (r2 < float(p.get("dip_ibs_rsi") or 10)))
+    if float(p.get("gate_rsi") or 0) > 0:
+        dip = dip & (np.nan_to_num(fr["t_rsi2"].values, nan=100.0) < float(p["gate_rsi"]))
+    dip = ok & dip
     fr["w_trend"] = tw
     fr["w"] = np.where(ok, np.maximum(tw, np.where(dip, float(p["dip_pct"]) / 100, 0.0)), 0.0)
     fr["dc_on"], fr["calm"], fr["credit"], fr["trend"], fr["stop"], fr["dip"], fr["ok"] = on_arr, calm, credit, trend, stop, dip, ok
     fr["state"] = np.where(~ok, "", np.where(tw > 0, "trend", np.where(dip, "dip", np.where(trend & stop, "stop", "out"))))
     return fr
+
+
+def dip_rule(p) -> str:
+    """The dip trigger in words, e.g. "QQQ RSI2 < 6 or (IBS < 0.10 and RSI2 < 10), with AIBU RSI2 < 20"."""
+    t = f"{p['dip_symbol']} RSI2 < {p['dip_rsi']:g}"
+    if float(p.get("dip_ibs") or 0) > 0:
+        t += f" or ({p['dip_symbol']} IBS < {float(p['dip_ibs']):.2f} and RSI2 < {float(p.get('dip_ibs_rsi') or 10):g})"
+    if float(p.get("gate_rsi") or 0) > 0:
+        t += f", with {p['trade']} RSI2 < {float(p['gate_rsi']):g}"
+    return t
 
 
 @register
@@ -124,7 +146,8 @@ class BreakoutCalmDipStrategy(RegimeStrategy):
     family = "regime"
     timeframe = "1D"
     description = ("Daily: holds the 2x ETF after a 30-day breakout while it is calm and credit is healthy, sized by its volatility; "
-                   "a 13% fall in 5 days takes the trend part out for 7 days; one-day dip buys after QQQ's RSI2 closes under 6.")
+                   "a 13% fall in 5 days takes the trend part out for 7 days; one-day dip buys when QQQ is oversold (RSI2, or IBS with RSI2), "
+                   "optionally only while the fund itself is oversold too.")
     EXEC_DEFAULTS = {"start_mode": "asap", "interval_min": 1, "lots": 5, "exit_mode": "asap"}
     PARAMS = [
         {"key": "trade", "label": "Trade with (also the signal)", "kind": "symbol", "default": "AIBU", "group": "Symbols"},
@@ -139,6 +162,11 @@ class BreakoutCalmDipStrategy(RegimeStrategy):
         {"key": "stop_days", "label": "Fast stop: look-back (days)", "kind": "int", "default": 5, "min": 1, "max": 30, "group": "Fast stop"},
         {"key": "stop_out", "label": "Fast stop: trend out for (trading days)", "kind": "int", "default": 7, "min": 1, "max": 60, "group": "Fast stop"},
         {"key": "dip_rsi", "label": "Dip: RSI2 below (0 = off)", "kind": "float", "default": 6.0, "min": 0, "max": 50, "group": "Dips"},
+        {"key": "dip_ibs", "label": "Dip also: IBS below (0 = off)", "kind": "float", "default": 0.0, "min": 0, "max": 1, "group": "Dips",
+         "help": "IBS = (close − low) ÷ (high − low) of the dip symbol; with its RSI2 below the next setting"},
+        {"key": "dip_ibs_rsi", "label": "Dip also: with RSI2 below", "kind": "float", "default": 10.0, "min": 0, "max": 50, "group": "Dips"},
+        {"key": "gate_rsi", "label": "Dip only when the traded fund's RSI2 is below (0 = off)", "kind": "float", "default": 0.0, "min": 0, "max": 100,
+         "group": "Dips"},
         {"key": "dip_pct", "label": "Dip size (%)", "kind": "float", "default": 100.0, "min": 0, "max": 100, "group": "Dips"},
         {"key": "model_basket", "label": "Backtest: model before listing (symbol:weight)", "kind": "text", "default": "IYW:70,FDN:30", "group": "Backtest"},
         {"key": "model_beta", "label": "Backtest: model leverage", "kind": "float", "default": 2.26, "min": 1, "max": 4, "group": "Backtest"},
@@ -217,7 +245,12 @@ class BreakoutCalmDipStrategy(RegimeStrategy):
                 return f"Trend on: {p['trade']} above its {p['dc_entry']}-day high, calm, credit healthy" + tail
             return f"Trend size changed ({p['trade']} volatility {r['vol'] * 100:.0f}%)" + tail
         if z == "dip":
-            return f"One-day dip: {p['dip_symbol']} RSI2 {r['rsi2']:.1f} < {p['dip_rsi']:g}" + tail
+            extra = ""
+            if float(p.get("dip_ibs") or 0) > 0:
+                extra += f", IBS {r['ibs']:.2f}"
+            if float(p.get("gate_rsi") or 0) > 0:
+                extra += f", {p['trade']} RSI2 {r['t_rsi2']:.1f}"
+            return f"One-day dip: {p['dip_symbol']} RSI2 {r['rsi2']:.1f}{extra} ({dip_rule(p)})" + tail
         if z == "stop" and not a["stop"]:
             return f"Fast stop: {p['trade']} {r['chg']:+.1f}% in {p['stop_days']} days · trend out for {p['stop_out']} days" + tail
         if a["w_trend"] > 0:
@@ -266,12 +299,15 @@ class BreakoutCalmDipStrategy(RegimeStrategy):
             {"k": f"Fast stop · {p['trade']} {p['stop_days']}-day change", "v": f"{last['chg']:+.1f}%" + (f" · stop on, {max(left, 0)} more day(s)" if last["stop"] else " · off"),
              "cls": "dn" if last["stop"] else "", "h": f"Below −{p['stop_pct']:g}% → the trend part out for {p['stop_out']} trading days"},
             {"k": "Size", "v": f"{min(1, p['vt_pct'] / 100 / max(last['vol'], 1e-9)) * 100:.0f}% when the trend is on ({p['vt_pct']:g}% ÷ volatility)"},
-            {"k": f"Dip · {p['dip_symbol']} RSI2", "v": f"{last['rsi2']:.1f}", "cls": "warn" if last["dip"] else "",
-             "h": f"Below {p['dip_rsi']:g} → {p['dip_pct']:g}% for one day"},
+            {"k": f"Dip · {p['dip_symbol']} RSI2" + (" · IBS" if float(p.get("dip_ibs") or 0) > 0 else "")
+                  + (f" · {p['trade']} RSI2" if float(p.get("gate_rsi") or 0) > 0 else ""),
+             "v": f"{last['rsi2']:.1f}" + (f" · {last['ibs']:.2f}" if float(p.get("dip_ibs") or 0) > 0 else "")
+                  + (f" · {last['t_rsi2']:.1f}" if float(p.get("gate_rsi") or 0) > 0 else ""), "cls": "warn" if last["dip"] else "",
+             "h": f"{dip_rule(p)} → {p['dip_pct']:g}% for one day"},
             {"k": "Money in " + p["trade"], "v": f"{pct}% from the next open"}]
         tiles = [{"k": "trend", "title": "In · breakout trend", "text": f"Above the {p['dc_entry']}-day high, calm, credit ok", "hold": "up to 100% by volatility",
                   "color": STATE_COLOR["trend"]},
-                 {"k": "dip", "title": "In · one-day dip", "text": f"{p['dip_symbol']} RSI2 < {p['dip_rsi']:g}", "hold": f"{p['dip_pct']:g}% {p['trade']}",
+                 {"k": "dip", "title": "In · one-day dip", "text": dip_rule(p), "hold": f"{p['dip_pct']:g}% {p['trade']}",
                   "color": STATE_COLOR["dip"]},
                  {"k": "stop", "title": "Out · fast stop", "text": f"{p['trade']} −{p['stop_pct']:g}% in {p['stop_days']} days", "hold": f"cash {p['stop_out']} days",
                   "color": STATE_COLOR["stop"]},
@@ -341,8 +377,13 @@ class BreakoutCalmDipStrategy(RegimeStrategy):
                "candles": [{"time": t[i], "open": round(float(q["o"].iloc[i]), 4), "high": round(float(q["h"].iloc[i]), 4),
                             "low": round(float(q["l"].iloc[i]), 4), "close": round(float(q["c"].iloc[i]), 4)} for i in range(len(fr))],
                "lines": [], "markers": [],
-               "panes": [{"id": "rsi", "title": f"RSI2 · {p['dip_symbol']}", "height": 60, "lines": [{"name": "RSI2", "color": "#F5C76B", "width": 1, "data": ln("rsi2", 2)}],
-                          "hlines": [{"value": float(p["dip_rsi"]), "label": f"{p['dip_rsi']:g}"}]}],
+               "panes": [{"id": "rsi", "title": f"RSI2 · {p['dip_symbol']}" + (f" and {p['trade']}" if float(p.get("gate_rsi") or 0) > 0 else ""), "height": 60,
+                          "lines": [{"name": f"{p['dip_symbol']} RSI2", "color": "#F5C76B", "width": 1, "data": ln("rsi2", 2)}]
+                          + ([{"name": f"{p['trade']} RSI2", "color": "#5B8DEF", "width": 1, "data": ln("t_rsi2", 2)}] if float(p.get("gate_rsi") or 0) > 0 else []),
+                          "hlines": [{"value": float(p["dip_rsi"]), "label": f"{p['dip_rsi']:g}"}]
+                          + ([{"value": float(p["gate_rsi"]), "label": f"{p['trade']} {float(p['gate_rsi']):g}"}] if float(p.get("gate_rsi") or 0) > 0 else [])}]
+               + ([{"id": "ibs", "title": f"IBS · {p['dip_symbol']}", "height": 50, "lines": [{"name": "IBS", "color": "#E8875A", "width": 1, "data": ln("ibs", 3)}],
+                    "hlines": [{"value": float(p["dip_ibs"]), "label": f"{float(p['dip_ibs']):.2f}"}]}] if float(p.get("dip_ibs") or 0) > 0 else []),
                "tv": tv_url(p["dip_symbol"]), "tv_symbol": TV.get(p["dip_symbol"], p["dip_symbol"])}
         return {"charts": [sig, dip], "states": STATE_COLOR}
 
@@ -353,12 +394,12 @@ class BreakoutCalmDipStrategy(RegimeStrategy):
             f"previous {p['dc_exit']}-day low; it holds only while {p['trade']} is calm ({p['calm_q']:g}th percentile of 252 days) and LQD ÷ IEF is above "
             f"its {p['credit_ma']}-day average. Size: {p['vt_pct']:g}% ÷ {p['trade']}'s 20-day volatility, at most 100%.",
             f"Fast stop: when {p['trade']} falls more than {p['stop_pct']:g}% in {p['stop_days']} days, the trend part stays in cash for {p['stop_out']} trading days.",
-            f"Dip: after {p['dip_symbol']}'s RSI2 closes below {p['dip_rsi']:g}, {p['dip_pct']:g}% for one day.",
+            f"Dip: after a close with {dip_rule(p)}, {p['dip_pct']:g}% for one day.",
             "Otherwise cash. Orders at the next open."],
             "flow": f"{p['trade']} + {p['dip_symbol']} + LQD ÷ IEF daily → {p['trade']} · cash",
             "tv": f"{p['trade']} daily: Donchian {p['dc_entry']}/{p['dc_exit']} (previous bars); {p['dip_symbol']}: RSI 2; LQD/IEF ratio SMA {p['credit_ma']}",
             "rule": f"{p['trade']} DC{p['dc_entry']}/{p['dc_exit']} + calm + credit (vol-sized), stop −{p['stop_pct']:g}%/{p['stop_days']}d → out "
-                    f"{p['stop_out']}d; {p['dip_symbol']} RSI2 < {p['dip_rsi']:g} one-day dips; else cash"}
+                    f"{p['stop_out']}d; one-day dips ({dip_rule(p)}); else cash"}
 
     def backtest_run(self, now, cost, delay=0):
         from .. import backtest as BT

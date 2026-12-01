@@ -110,6 +110,10 @@ def main(out: Path, days: int, now=None):
     ura = daily(46, nd, 30, 0.0002, 0.022, now)                     # uranium (URA, URAA 2x) and Cameco
     for name, df in {"URA": ura, "URAA": lever(ura, 2, 20), "CCJ": daily(47, nd, 50, 0.0003, 0.028, now)}.items():
         df.to_csv(out / f"{name}_1d.csv", index=False)
+    inda = daily(48, nd, 50, 0.0004, 0.011, now)                    # India (INDA, EPI, INDL 2x), the Nifty 50 and USD/INR
+    for name, df in {"INDA": inda, "EPI": daily(49, nd, 42, 0.0004, 0.012, now), "INDL": lever(inda, 2, 45), "EEM": daily(50, nd, 45, 0.0001, 0.011, now),
+                     "^NSEI": daily(51, nd, 22000, 0.0004, 0.01, now), "INR=X": daily(52, nd, 83, 0.0001, 0.003, now)}.items():
+        df.to_csv(out / f"{name}_1d.csv", index=False)
     return out
 
 

@@ -1,15 +1,46 @@
-<!--{"title": "CWEB · Trend + Hang Seng crash buys", "group": "The strategies"}-->
-# CWEB · Trend + Hang Seng crash buys
+<!--{"title": "CWEB · Trend + Hang Seng crash buys, market filters (Pick 5)", "group": "The strategies"}-->
+# CWEB · Trend + Hang Seng crash buys, market filters (Pick 5)
 
 This strategy trades **CWEB (Direxion Daily CSI China Internet Bull 2X)**, a 2x ETF on Chinese internet companies (Alibaba, Tencent, PDD, Meituan and others). It is the bot's first strategy outside US markets, so it does not move with your US tech strategies.
 
 It combines three parts and holds whichever one is **largest** at the time; otherwise it holds cash.
 
 1. A **trend** part: hold CWEB while KWEB breaks out and FXI is above its 200-day average, with a trailing stop.
-2. A **big-crash** buy: after the Hang Seng closes 3% or more down, buy 100% CWEB at that day's US open.
-3. A **small-crash** buy: after a Hang Seng drop of 1.75% to 3%, a limit buy for 40% at 1% under CWEB's previous close, for that day only.
+2. A **big-crash** buy: after the Hang Seng closes 3% or more down, buy 100% CWEB at that day's US open — **except in a calm
+   market** (the Hang Seng above its 200-day average and VIX's previous close 20 or below).
+3. A **small-crash** buy: after a Hang Seng drop of 1.75% to 3% **in a weak week** (the Hang Seng had fallen more than 2% over the
+   5 sessions before), a limit buy for **60%** at 1% under CWEB's previous close, for that day only.
 
-This is **Pick 4+** of the research *CWEB (2x China internet): best buy/sell rules* (26 Nov 2026): Pick 4 plus a 15% trailing stop on the trend part. You chose it over Pick 4 after comparing their falls: about the same return, with shallower falls in most years.
+This is **Pick 5** of the research *CWEB (2x China internet): best buy/sell rules* (round 5, 30 Nov 2026): Pick 4+ (in the bot
+since 26 Nov) with two market filters on the crash buys, a 60% small-crash size and a 3% take-profit. The trend part is the
+same. Same strategy in the bot (id `cweb_trend_crash`), so it stays in the pool: its settings moved to Pick 5 once on
+30 Nov 2026 (Logs show the change).
+
+## Pick 5 vs Pick 4+ (30 Nov 2026)
+
+The bot's own backtest of both on the same data (Yahoo daily prices to 27 Nov 2026, Webull's fee, cash earning nothing; CWEB
+before 2018 built from 2 × KWEB). Return a year (1 year: the total) / worst fall:
+
+| Period | **Pick 5 (now)** | Pick 4+ (before) |
+|---|---|---|
+| 1 year | +5.1% / **−11.6%** | +5.2% / −12.4% |
+| 2 years | **+20.9%** / −12.7% | +19.0% / −12.7% |
+| 3 years | **+31.4% / −12.7%** | +24.0% / −15.1% |
+| 5 years | **+49.4%** / −19.7% | +42.3% / −19.7% |
+| 10 years | **+45.5% / −19.7%** | +40.5% / −24.7% |
+| Aug 2013 – Nov 2016 (not used to pick the rules) | **+43.2% / −21.3%** | +29.3% / −31.1% |
+| Fee 0.25% a side, 10 years | **+42.5% / −21.2%** | +36.5% / −25.9% |
+| Every order a day late, 10 years | 11.9% / −63.5% | 11.3% / −62.8% |
+| Trades in 10 years · won | 240 · 61.5% | 432 · 55.6% |
+
+- Better or equal everywhere; the last year is the same (+5.1% vs +5.2%) with a smaller fall. Fewer trades (about 24 a year
+  instead of 43), so less fee and fewer orders to watch.
+- **Orders at the open are still essential:** a day late, both lose almost everything they make.
+- The research's figure: 10 years 45.1% / −19.7%. The bot: 45.5% / −19.7%.
+- **Planning:** the research advises about 20–25% a year, not 45%: every round was picked with knowledge of the earlier ones,
+  and 2020 and 2022 carry most of the profit.
+
+The sections below describe Pick 4+ (26 Nov 2026); the trend part and the order handling are unchanged.
 
 Added on 26 Nov 2026 **with no money**. It trades only after you move money to it (Money → Move), and its LINE alerts start off: turn LINE on in the strategy when you give it money. **Before any Live money, run a Webull test trade of CWEB** (Go-live → test trade).
 

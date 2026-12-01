@@ -34,8 +34,54 @@ def test_halves_add_up_and_need_the_yuan(clean):
     fr = fr[fr["ok"]]
     assert np.allclose(fr["w"], np.minimum(1.0, fr["w_trend"] + fr["w_dip"]))
     assert (fr.loc[~fr["yuan"], "w"] == 0).all()
-    assert set(fr["w"].round(6)) <= {0.0, 0.5, 1.0}
+    assert set(fr["w_dip"].round(6)) <= {0.0, 0.5}
+    t = fr["w_trend"].values
+    assert ((t == 0) | ((t >= 0.25 - 1e-9) & (t <= 1.0 + 1e-9))).all()            # S5: 25–100% by volatility
     assert set(fr["state"]) <= set(H.STATE_COLOR)
+    s4 = dict(s.params, trend_vt_pct=0.0)                                        # S4: a fixed half
+    fr4 = H.signals(s.frame(NOW)[["t_o", "t_h", "t_l", "t_c"]].rename(columns=lambda c: c[2:]), _data(s), s4)
+    assert set(fr4.loc[fr4["ok"], "w"].round(6)) <= {0.0, 0.5, 1.0}
+
+
+def _data(s):
+    from app import marketdata as md
+    from app.strategies.hk_crash import HkCrashStrategy
+    out = {}
+    for sym in s.read_symbols():
+        df = md.daily_closed(sym, NOW)
+        df = df[~df.index.duplicated(keep="last")]
+        out[sym] = df if sym == s.params["yuan"] else HkCrashStrategy.dividend_adjusted(sym, df)
+    return out
+
+
+def test_s5_trend_size_follows_volatility_with_a_band(clean):
+    """S5 (30 Nov 2026): 50% × 40% ÷ 20-day volatility, 25–100%, set at entry, resized only on a move of more than 10 points."""
+    s = S.get("chau_s4")
+    assert s.params["trend_vt_pct"] == 40.0 and "(S5)" in s.name
+    fr = s.frame(NOW)
+    fr = fr[fr["ok"]]
+    t, vol = fr["w_trend"].values, fr["vol"].values
+    want = np.clip(0.5 * 0.40 / vol, 0.25, 1.0)
+    for i in range(1, len(fr)):
+        if t[i] > 0 and t[i - 1] == 0:
+            assert abs(t[i] - want[i]) < 1e-9                                    # a new trend trade starts at the target
+        elif t[i] > 0 and abs(t[i] - t[i - 1]) > 1e-9:
+            assert abs(want[i] - t[i - 1]) > 0.10 and abs(t[i] - want[i]) < 1e-9  # resized only past the band
+        elif t[i] > 0:
+            assert abs(want[i] - t[i]) <= 0.10 + 1e-9
+    assert "volatility" in s.describe()["rules"][1]
+
+
+def test_s4_copies_move_to_s5_once(clean):
+    import json
+    from app import db
+    key, sid, old = next(u for u in S.UPGRADES if u[1] == "chau_s4")
+    db.run("UPDATE strategies SET params=?, name=? WHERE id=?", (json.dumps(old), S.UPGRADE_NAMES[key], sid))
+    db.set_state("upgrades_done", [x for x in (db.get_state("upgrades_done") or []) if x != f"{key}:{sid}"])
+    assert S.upgrade_defaults() == ["chau_s4"]
+    assert S.get(sid).params["trend_vt_pct"] == 40.0 and S.get(sid).name.endswith("(S5)")
+    db.run("UPDATE strategies SET params=? WHERE id=?", (json.dumps(old), sid))
+    assert S.upgrade_defaults() == []
 
 
 def test_live_evaluation_and_backtest_run(clean):

@@ -482,20 +482,20 @@
   },
   "cweb_trend_crash": {
    "doc": "strategy-cweb-trend-crash",
-   "reviewed": "2026-11-26",
+   "reviewed": "2026-11-30",
    "expect": {
-    "cagr": 40.8,
-    "maxdd": -24.7,
+    "cagr": 45.5,
+    "maxdd": -19.7,
     "basis": "10 yr, real fee",
     "period": "Oct 2016 – Oct 2026",
-    "note": "The bot's own backtest on Yahoo daily prices at Webull's real fee (0.11% per buy and per sell), Oct 2016 – Oct 2026, cash earning nothing; CWEB before 2018 built from 2 × KWEB (research \"CWEB (2x China internet): best buy/sell rules\", Pick 4+, 26 Nov 2026). The research advises planning on about 17–24% a year: 2020 and 2022 carry most of the profit and a few crash trades carry the edge. Plan with the haircut, or a bigger one for this strategy."
+    "note": "The bot's own backtest of Pick 5 on Yahoo daily prices at Webull's real fee (0.11% per buy and per sell), Nov 2016 – Nov 2026, cash earning nothing; CWEB before 2018 built from 2 × KWEB (research \"CWEB (2x China internet): best buy/sell rules\", Pick 5, round 5, 30 Nov 2026). The research advises planning on about 20–25% a year: 2020 and 2022 carry most of the profit and a few crash trades carry the edge. Plan with the haircut, or a bigger one for this strategy."
    },
    "research": {
-    "source": "CWEB (2x China internet): best buy/sell rules, 26 Nov 2026 · Pick 4+ (round 3 Pick 4 + round 4 trend trailing stop 15%)",
+    "source": "CWEB (2x China internet): best buy/sell rules, round 5, 30 Nov 2026 · Pick 5 (Pick 4+ with market filters)",
     "period": "Nov 2016 – Nov 2026",
-    "cagr": 40.4,
-    "maxdd": -23.0,
-    "bench": "CWEB held −23.7% a year, worst fall −98.7%; Pick 4 (no trailing stop) 38.8% / −25.1%; walk-forward (2018–2026) 39.5% / −21.5%; every order a day late 7.5% / −69%"
+    "cagr": 45.1,
+    "maxdd": -19.7,
+    "bench": "CWEB held −23.1% a year, worst fall −98.7%; Pick 4+ before 40.4% / −23.0%; Oct 2013 – Nov 2016 (not used for picking) 41.3% / −18.0%; every order a day late 11.9% / −63.5% (bot)"
    }
   },
   "qpux_safe": {
@@ -519,21 +519,21 @@
   },
   "ram_mom_calm": {
    "doc": "strategy-ram-mom-calm",
-   "reviewed": "2026-11-26",
+   "reviewed": "2026-12-01",
    "history": "short",
    "expect": {
-    "cagr": 34.9,
-    "maxdd": -71.1,
+    "cagr": 34.2,
+    "maxdd": -65.9,
     "basis": "planning figure (since 2002, modelled before Jun 2026)",
     "period": "Dec 2002 – Nov 2026",
-    "note": "Not the 10-year backtest (80% a year to Oct 2026), which the 2025–26 memory boom dominates. The bot's own backtest since Dec 2002 (RAM modelled as 2 × Micron 70% / Seagate 15% / Western Digital 15% before it listed in Jun 2026, real fee) made 34.9% a year with a −71.1% worst fall; 8 years before the boom (Nov 2016 – Nov 2024) 29.3% / −44.5%. RAM itself has 5 months of real prices."
+    "note": "Not the 10-year backtest (65.5% a year to Nov 2026), which the 2025–26 memory boom dominates. The bot's own backtest of A2 since Dec 2002 (RAM modelled as 2 × Micron 70% / Seagate 15% / Western Digital 15% before it listed in Jun 2026, real fee) made 34.2% a year with a −65.9% worst fall; 8 years before the boom (Nov 2016 – Nov 2024) 19.4% / −55.3%. The research, with RAM rebuilt including its Korean stocks, made 43.5% / −52.8% since 2003 and advises planning on about 35–40% a year. RAM itself has 5 months of real prices."
    },
    "research": {
-    "source": "RAM (2x memory ETF): two best strategies, 26 Nov 2026 · rule A (kept after round 2)",
+    "source": "RAM research round 3, 30 Nov 2026 · rule A2 (A with dip buys only while MU and SMH are up over 126 days)",
     "period": "Nov 2016 – Nov 2026",
-    "cagr": 79.7,
-    "maxdd": -62.5,
-    "bench": "RAM held 20.0% / −90.1%; on a 2x built from US memory stocks 74.9% / −59%; before the boom (2016–24) 20.6%; every order a day late 15.6% / −86%; since RAM listed −14.9%"
+    "cagr": 78.5,
+    "maxdd": -52.8,
+    "bench": "RAM rebuilt with Korean stocks: since Feb 2003 43.5% / −52.8% (A 26.7% / −78.7%); 2003–13 27.8% / −43.3%; on a 2x built from US memory stocks 10Y 63.7% / −58.8%; every order a day late since 2003 21.9%; since RAM listed −11.0% (A −14.9%)"
    }
   },
   "uwm_a3_r3": {
@@ -575,20 +575,20 @@
   },
   "chau_s4": {
    "doc": "strategy-chau-s4",
-   "reviewed": "2026-11-27",
+   "reviewed": "2026-11-30",
    "expect": {
-    "cagr": 14.5,
-    "maxdd": -24.4,
+    "cagr": 15.6,
+    "maxdd": -19.7,
     "basis": "10 yr, real fee",
     "period": "Oct 2016 – Oct 2026",
-    "note": "The bot's own backtest on Yahoo daily prices (CHAU's real prices, signals with dividends added back, USD/CNY that day's close) at Webull's real fee, Nov 2016 – Nov 2026, cash earning nothing. The rules were picked over three rounds on the same years; expect less live."
+    "note": "The bot's own backtest of S5 on Yahoo daily prices (CHAU's real prices, signals with dividends added back, USD/CNY that day's close) at Webull's real fee, Nov 2016 – Nov 2026, cash earning nothing: +323.9% in total. The rules were picked over five rounds on the same years; expect less live."
    },
    "research": {
-    "source": "CHAU 2x China A-shares: best buy/sell strategies, rounds 1–4, 26 Nov 2026 · S4",
+    "source": "CHAU 2x China A-shares: research round 5, 30 Nov 2026 · S5 (S4 with the trend half sized by volatility)",
     "period": "Nov 2016 – Nov 2026",
-    "cagr": 14.6,
-    "maxdd": -23.2,
-    "bench": "Research total +291.2% (plain share-and-cash account +285.3% / −24.3%); at 0.30% a side +189.3%; every order a day late +188.2% / −18.9%; CHAU held −10.5% total / −79%"
+    "cagr": 15.7,
+    "maxdd": -19.7,
+    "bench": "Research total +328.3% / −19.7% (plain share-and-cash account +323.1% / −19.9%); at 0.30% a side +214%; every order a day late +225% / −20.2%; S4 before +291.2% / −23.2%; CHAU held −10.5% total / −79%"
    }
   },
   "magx_s1p_s2pp": {
@@ -630,21 +630,21 @@
   },
   "aibu_s2pp": {
    "doc": "strategy-aibu-s2pp",
-   "reviewed": "2026-11-27",
+   "reviewed": "2026-11-30",
    "history": "short",
    "expect": {
-    "cagr": 31.0,
-    "maxdd": -50.4,
+    "cagr": 33.7,
+    "maxdd": -36.6,
     "basis": "planning figure (since 2002, modelled before May 2024)",
     "period": "Dec 2002 – Nov 2026",
-    "note": "Not the 10-year backtest (51.1% a year, worst fall −25.3%, to Nov 2026). The bot's own backtest since Dec 2002 (AIBU modelled as 2.26 × 70% IYW + 30% FDN minus 4% a year before it listed in May 2024, real fee) made 31.0% a year with a −34.1% worst fall; the fall used here is the research's from the 2000–02 dot-com crash (−50.4%), which the bot's data does not reach. AIBU itself has 18 months of real prices."
+    "note": "Not the 10-year backtest (51.3% a year, worst fall −25.3%, to Nov 2026). The bot's own backtest of S2+++ since Dec 2002 (AIBU modelled as 2.26 × 70% IYW + 30% FDN minus 4% a year before it listed in May 2024, real fee) made 33.7% a year with a −32.8% worst fall; the fall used here is the research's from the 2000–02 dot-com crash (−36.6%, bot model), which the bot's data does not reach. AIBU itself has 18 months of real prices."
    },
    "research": {
-    "source": "AIBU (2x AI & Big Data): 2 best strategies, rounds 1–4, 27 Nov 2026 · Strategy 2++",
+    "source": "AIBU (2x AI & Big Data): research round 5, 30 Nov 2026 · Strategy 2+++ (S2++ with smarter dips)",
     "period": "Nov 2016 – Nov 2026 (modelled before May 2024)",
-    "cagr": 54.0,
+    "cagr": 52.8,
     "maxdd": -25.4,
-    "bench": "Without T-bills 52.6% / −25%; 2007–16 23.6% / −34.1%; 2003–07 13.7% / −22.1%; 2000–02 43.3% / −50.4%; 2000–26 34.3% / −50.4%; at 0.25% a side 49.7% / −26%; AIBU held 32.0% / −77.0%"
+    "bench": "No T-bills; 2007–16 29.4% / −32.6%; 2003–07 14.3% / −22.4%; 2000–02 34.6% / −36.3%; 2000–26 35.3% / −36.3%; S2++ before: 10Y 52.6% / −25.4%, 2000–26 33.2% / −51.3%; AIBU held 32.7% / −77.0%"
    }
   },
   "uraa_s1pp": {
@@ -664,6 +664,25 @@
     "cagr": 30.6,
     "maxdd": -11.1,
     "bench": "2011–16 holdout −0.3% / −12.9%; 1999–2026 (proxy before 2010) 12.8% / −42.5%; every order a day late 7.1% / −40.5%; bootstrap 10-year median 19.8%, 1 in 10 below 13%; URAA held −6.0% / −92.3%"
+   }
+  },
+  "indl_s1pp": {
+   "doc": "strategy-indl-s1pp",
+   "reviewed": "2026-12-01",
+   "history": "short",
+   "expect": {
+    "cagr": 11.5,
+    "maxdd": -44.0,
+    "basis": "planning figure (since 2008, modelled before Nov 2020)",
+    "period": "Jul 2008 – Nov 2026",
+    "note": "Not the 10-year backtest (+479.9% in total, 19.2% a year, worst fall −15.5%). The bot's own backtest since Jul 2008 (INDL's 3x years converted to 2x, 2 × EPI before it listed in Mar 2010, real fee) made 11.5% a year with a −44.0% worst fall; the research's 18-year figure is 13.4% a year with −41.4%. The research recommends half size (S2++) or S1++ at reduced size."
+   },
+   "research": {
+    "source": "INDL (2x MSCI India): research round 3, 1 Dec 2026 · S1++",
+    "period": "Nov 2016 – Nov 2026",
+    "cagr": 19.2,
+    "maxdd": -16.9,
+    "bench": "10 years +524.9% in total; Aug 2008 – Nov 2026 13.4% a year / −41.4%; 2008–16 +59.8% / −41.4%; every order a day late 10 years +119.1% / −24.2%; S2++ (half size) 8.7% a year / −21.5% since 2008; INDL held 10 years +84% / −77.9%"
    }
   }
  },
@@ -751,6 +770,11 @@
   {
    "date": "2026-11-27",
    "what": "Added uraa_s1pp (URAA · Uranium dip legs with a Cameco check (S1++) of \"URAA (2x uranium): 2 best strategies\"): the bot's backtest 30.0% a year, worst fall −11.0% over 10 years (research 30.6% / −11.1%) and 18.9% / −21.9% since Nov 2011 (URAA modelled before Jun 2024); planned at 18.9% with the research's Fukushima fall of −42.5%."
-  }
+  },
+  "2026-11-30 aibu_s2pp: S2++ → S2+++ (round 5): plan 33.7% / −36.6% (was 31.0% / −50.4%)",
+  "2026-11-30 chau_s4: S4 → S5 (round 5, vol-sized trend half): 15.6% / −19.7% (was 14.5% / −24.4%)",
+  "2026-11-30 cweb_trend_crash: Pick 4+ → Pick 5 (round 5): 45.5% / −19.7% (was 40.8% / −24.7%)",
+  "2026-12-01 ram_mom_calm: A → A2 (round 3, dips only in an uptrend): 34.2% / −65.9% (was 34.9% / −71.1%)",
+  "2026-12-01 indl_s1pp: added (INDL round 3, S1++): planning 11.5% / −44.0% since 2008"
  ]
 }

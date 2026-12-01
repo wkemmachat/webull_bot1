@@ -161,3 +161,53 @@ def test_day_limit_fills_when_the_price_reaches_it(clean, clock):
     o = db.one("SELECT * FROM orders WHERE plan_id=?", (pid,))
     assert o["status"] == "filled"
     assert ledger.get("paper", s.id)["holdings"].get("CWEB", 0) > 0
+
+
+P5 = {**P, "tp_pct": 3.0, "calm_vix": 20.0, "calm_ma": 200, "small_weak_pct": 2.0, "small_size_pct": 60.0}
+
+
+def _fr5(g, hs_c, hs_ma, vix, h5):
+    n = len(g)
+    fr = _fr(o=[10.0] * n, l=[9.8] * n, c=[10.0] * n, g=g, tw=[0] * n)
+    fr["hs_c"], fr["hs_ma"], fr["vix_prev"], fr["hs_5d"] = hs_c, hs_ma, vix, h5
+    return fr
+
+
+def test_pick5_skips_a_big_crash_in_a_calm_market():
+    """Pick 5 (30 Nov 2026): no big-crash buy while the Hang Seng is above its SMA200 and VIX's previous close is 20 or below."""
+    g = [0, -0.035, 0, -0.035, 0, -0.035, 0]
+    #            calm (skip)      VIX 24 (buy)       below its SMA (buy)
+    fr = _fr5(g, hs_c=[100, 100, 100, 100, 100, 90, 90], hs_ma=[95] * 7, vix=[15, 15, 15, 24, 24, 15, 15], h5=[0.0] * 7)
+    W = H.walk(fr, P5)
+    assert list(W["big_skip"]) == [False, True, False, False, False, False, False]
+    assert list(W["big_new"]) == [False, False, False, True, False, True, False]
+    assert not H.walk(fr, P)["big_skip"].any()                       # Pick 4+: no skip
+
+
+def test_pick5_small_crash_only_after_a_weak_week_at_60pct():
+    g = [0, -0.02, 0, -0.02]
+    fr = _fr5(g, hs_c=[100] * 4, hs_ma=[95] * 4, vix=[15] * 4, h5=[0, -0.01, 0, -0.03])
+    W = H.walk(fr, P5)
+    assert list(W["small_skip"]) == [False, True, False, False] and list(W["small"]) == [False, False, False, True]
+    assert W["fill"].iloc[3] and W["w"].iloc[3] == 0.6               # filled (low 9.8 ≤ limit 9.9) at 60%
+
+
+def test_pick5_live_checks_and_vix_data(clean):
+    s = S.get("cweb_trend_crash")
+    assert s.params["calm_vix"] == 20.0 and "(Pick 5)" in s.name and ("^VIX", "1d") in s.data_needs()
+    ev = s.evaluate(NOW)
+    assert ev["ok"], ev.get("error")
+    ks = [c["k"] for c in ev["checks"]]
+    assert "Calm-market skip (big crash)" in ks and "Weak week (small crash)" in ks
+    assert "calm market" in " ".join(s.describe()["rules"])
+
+
+def test_pick4plus_copies_move_to_pick5_once(clean):
+    import json
+    key, sid, old = next(u for u in S.UPGRADES if u[1] == "cweb_trend_crash")
+    db.run("UPDATE strategies SET params=?, name=? WHERE id=?", (json.dumps(old), S.UPGRADE_NAMES[key], sid))
+    db.set_state("upgrades_done", [x for x in (db.get_state("upgrades_done") or []) if x != f"{key}:{sid}"])
+    assert S.upgrade_defaults() == ["cweb_trend_crash"]
+    assert S.get(sid).params["small_weak_pct"] == 2.0 and S.get(sid).name.endswith("(Pick 5)")
+    db.run("UPDATE strategies SET params=? WHERE id=?", (json.dumps(old), sid))
+    assert S.upgrade_defaults() == []

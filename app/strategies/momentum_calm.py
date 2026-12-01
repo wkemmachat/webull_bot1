@@ -7,7 +7,9 @@ After each US close, from daily bars (signal at the close, trade at the next ope
   calm      `calm_symbol`'s volatility (standard deviation of its last vol_days daily log changes) at or below its calm_pct
             percentile of the last vol_lookback days, today included (SMH, 20 days, 90th percentile of 504 days)
   hold      momentum AND fast AND calm                                     → 100% of the traded ETF (less the cash buffer)
-  dip       not hold, and the traded ETF closes with IBS < dip_ibs_max     → 100% for one day (next open to the open after)
+  dip       not hold, and the traded ETF closes with IBS < dip_ibs_max     → 100% for one day (next open to the open after);
+            with dip_need_mom (A2, RAM round 3, 30 Nov 2026) only while momentum is on (another check failing): on the
+            24-year history with Korean memory stocks, dips on any out day lost money (−7% a year)
   else      cash
 Before the traded ETF listed (RAM: 24 Jun 2026) the backtest models it as 2 × the daily move of `model_basket` (US memory
 stocks, weights) minus model_cost_pct a year, joined to its first real close; its IBS then comes from that model.
@@ -102,6 +104,8 @@ def signals(tr: pd.DataFrame, data: dict, p) -> pd.DataFrame:
     ok &= q.reindex(idx).notna()
     hold = mom & fast & calm & ok
     dip = ok & ~hold & (fr["ibs"] < float(p["dip_ibs_max"]))
+    if p.get("dip_need_mom"):
+        dip = dip & mom
     fr["mom"], fr["fast_ok"], fr["calm"], fr["ok"] = mom.values, fast.values, calm.values, ok.values
     fr["w"] = (hold | dip).astype(float).values
     fr["state"] = np.where(~ok, "", np.where(hold, "hold", np.where(dip, "dip", np.where(mom & fast, "jumpy", "out"))))
@@ -129,6 +133,8 @@ class MomentumCalmStrategy(RegimeStrategy):
         {"key": "calm_pct", "label": "Calm: at or below percentile", "kind": "float", "default": 90.0, "min": 50, "max": 99, "group": "Rules"},
         {"key": "dip_ibs_max", "label": "Dip: IBS below (0 = no dips)", "kind": "float", "default": 0.10, "min": 0, "max": 0.5, "group": "Dips",
          "help": "Of the traded ETF's own daily bar; bought for one day when the hold rule is off"},
+        {"key": "dip_need_mom", "label": "Dips only while the momentum is up (A2)", "kind": "bool", "default": False, "group": "Dips",
+         "help": "Skip dip buys when the slow momentum check is off"},
         {"key": "model_basket", "label": "Backtest: model before listing (symbol:weight)", "kind": "text", "default": "MU:70,STX:15,WDC:15",
          "group": "Backtest", "help": "2 × this basket's daily move before the ETF's first real bar"},
         {"key": "model_cost_pct", "label": "Backtest: model cost (% a year)", "kind": "float", "default": 18.5, "min": 0, "max": 100, "group": "Backtest"},
@@ -246,15 +252,16 @@ class MomentumCalmStrategy(RegimeStrategy):
                   {"k": f"Calm · {p['calm_symbol']} {p['vol_days']}-day volatility", "v": f"{last['vol'] * 100:.2f}% a day vs "
                    f"{last['vol_q'] * 100:.2f}% ({p['calm_pct']:g}th percentile of {p['vol_lookback']} days)",
                    "cls": "up" if last["calm"] else "dn", "h": "At or below the line = calm"},
-                  {"k": f"IBS · {p['trade']}", "v": f"{last['ibs']:.2f}", "cls": "warn" if last["ibs"] < float(p["dip_ibs_max"]) else "",
-                   "h": f"When the hold rule is off: below {p['dip_ibs_max']:g} → buy for one day"}]
+                  {"k": f"IBS · {p['trade']}", "v": f"{last['ibs']:.2f}" + (" · dips off (momentum down)" if p.get("dip_need_mom") and not last["mom"] else ""),
+                   "cls": "warn" if last["ibs"] < float(p["dip_ibs_max"]) and (last["mom"] or not p.get("dip_need_mom")) else "",
+                   "h": f"When the hold rule is off{' but the momentum is up' if p.get('dip_need_mom') else ''}: below {p['dip_ibs_max']:g} → buy for one day"}]
         tiles = [{"k": "hold", "title": "In · momentum + calm", "text": f"{', '.join(moms)} up over {p['mom_days']} days, {p['fast_symbol']} up over "
                   f"{p['fast_days']} days, {p['calm_symbol']} calm", "hold": f"100% {p['trade']}", "color": STATE_COLOR["hold"]},
-                 {"k": "dip", "title": "In · one-day dip", "text": f"Hold rule off, {p['trade']} IBS < {p['dip_ibs_max']:g}",
+                 {"k": "dip", "title": "In · one-day dip", "text": f"Hold rule off{', momentum up' if p.get('dip_need_mom') else ''}, {p['trade']} IBS < {p['dip_ibs_max']:g}",
                   "hold": f"100% {p['trade']} for one day", "color": STATE_COLOR["dip"]},
                  {"k": "jumpy", "title": "Out · jumpy", "text": f"Momentum on but {p['calm_symbol']} not calm", "hold": "cash (dips allowed)",
                   "color": STATE_COLOR["jumpy"]},
-                 {"k": "out", "title": "Out", "text": "Momentum off", "hold": "cash (dips allowed)", "color": STATE_COLOR["out"]}]
+                 {"k": "out", "title": "Out", "text": "Momentum off", "hold": "cash" if p.get("dip_need_mom") else "cash (dips allowed)", "color": STATE_COLOR["out"]}]
 
         def num(x):
             try:
@@ -340,13 +347,14 @@ class MomentumCalmStrategy(RegimeStrategy):
             f"After each US close: hold 100% {p['trade']} while {' and '.join(moms)} close above their close {p['mom_days']} trading days earlier, "
             f"{p['fast_symbol']} closes above its close {p['fast_days']} days earlier, and {p['calm_symbol']}'s {p['vol_days']}-day volatility is at or "
             f"below its {p['calm_pct']:g}th percentile of {p['vol_lookback']} days.",
-            f"Otherwise, after a weak close of {p['trade']} (IBS < {p['dip_ibs_max']:g}): buy at the next open, sell at the open after.",
+            f"Otherwise{', while the momentum check is still on' if p.get('dip_need_mom') else ''}, after a weak close of {p['trade']} "
+            f"(IBS < {p['dip_ibs_max']:g}): buy at the next open, sell at the open after.",
             "Otherwise cash. Orders at the next open."],
             "flow": f"{', '.join(self.signal_symbols())} daily → {p['trade']} · cash",
             "tv": f"{', '.join(moms)}: close vs close[{p['mom_days']}]; {p['fast_symbol']}: close vs close[{p['fast_days']}]; "
                   f"{p['calm_symbol']}: stdev(log(close/close[1]), {p['vol_days']}); {p['trade']}: IBS = (close − low) / (high − low)",
             "rule": f"{p['trade']} while {'+'.join(moms)} up over {p['mom_days']}d, {p['fast_symbol']} up over {p['fast_days']}d and "
-                    f"{p['calm_symbol']} calm; one-day dips IBS < {p['dip_ibs_max']:g}; else cash"}
+                    f"{p['calm_symbol']} calm; one-day dips IBS < {p['dip_ibs_max']:g}{' while the momentum is up' if p.get('dip_need_mom') else ''}; else cash"}
 
     # ---------------------------------------------------------------- backtest (backtest.py calls this)
     def backtest_run(self, now, cost, delay=0):
