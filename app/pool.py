@@ -12,6 +12,8 @@ a member strategy gets money only when its buy signal starts a trade, and gives 
   trade ends     target 0 and no shares, no running plan, no open order → all its cash (profit or loss) goes back to the pool
   members        any number; strategies not in the pool are signals only (no new money; a non-member that still holds a
                  trade only sells, on its own signal or at the next open when "sell now" was chosen, then its cash returns)
+  fresh buys     a strategy that joins during a trade waits for its next buy (1 Dec 2026): it is funded only after the pool has
+                 seen it out once since it joined
   no parking     members (and non-members in a pool mode) do not park in gold or T-bills while out: that money is the pool's
 The moves are the ledger's own (bot unassigned ⇄ strategy), recorded in Money movements with a "pool:" note, so each strategy's
 P&L still counts what it was given and what it gave back. No LINE message: the strategy's own signal message already says it.
@@ -263,12 +265,17 @@ def _step(mode, c, evs, now, fresh) -> dict:
         if not pair:
             continue
         s, ev = pair
+        if (s.row or {}).get("control") == "active" and _ok(s, ev, now, fresh) and not strip_parking(s, ev.get("target")) \
+                and not members[sid].get("ready"):
+            members[sid]["ready"] = int(time.time())       # seen out since it joined: its next buy is a fresh one
         if (s.row or {}).get("control") != "active" or not _ok(s, ev, now, fresh) or not strip_parking(s, ev.get("target")):
             db.set_state(f"poolwait:{mode}:{sid}", None)
             continue
         r = tot["ledger"].get(sid)
         if r and (held(r) or r["cash"] > 0.5 or _busy(mode, sid)):
             continue                                       # already in its trade
+        if not members[sid].get("ready"):
+            continue                                       # joined during a trade: waits for its next buy (a fresh signal)
         g = group_of(s)
         room = max(0.0, cap * T - gval.get(g, 0.0))
         b = min(slot * T, room)
@@ -392,6 +399,13 @@ def stay(mode: str, sid: str) -> dict:
 
 
 # ---------------------------------------------------------------- the Money page
+def _day(t) -> str:
+    if not t:
+        return "an earlier signal"
+    from datetime import datetime
+    return datetime.fromtimestamp(int(t), md.NY).strftime("%-d %b")
+
+
 def _since_trade(mode, sid):
     r = db.one("SELECT t FROM money WHERE mode=? AND strategy=? AND kind='add' AND note LIKE ? ORDER BY id DESC LIMIT 1",
                (mode, sid, NOTE_IN + "%"))
@@ -403,7 +417,7 @@ def view(mode: str) -> dict:
     tot = totals(mode)
     T, free = tot["T"], tot["free"]
     slot = slot_pct(c)
-    states = {r["strategy"]: r for r in db.rows("SELECT strategy, state, label, target, ok FROM strategy_state")}
+    states = {r["strategy"]: r for r in db.rows("SELECT strategy, state, label, target, ok, signal_time FROM strategy_state")}
     members, outside, groups = [], [], {}
     for s in S.all_instances():
         if (s.row or {}).get("control") == "stopped" and s.id not in c["members"] and s.id not in tot["values"]:
@@ -434,6 +448,8 @@ def view(mode: str) -> dict:
             elif in_trade:
                 status = ("info", "In a trade · group cap") if pt.get("capped") else ("ok", "In a trade · partial") if pt.get("shared") else \
                     ("ok", "In a trade")
+            elif tgt and not m.get("ready"):
+                status = ("", "Waits for a fresh buy · in since " + _day(st.get("signal_time")))
             elif wait and tgt:
                 status = ("warn", "Signal · waits for money")
             elif tgt:

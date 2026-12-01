@@ -112,7 +112,7 @@
     const card = (m) => `<a href="#/strategies/${m.id}" style="color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 11px;font-size:13px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px">
       <span class="row" style="gap:7px;flex-wrap:nowrap;font-weight:600;min-width:0">${U.dot(m.color, 9)}<span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${short(m.name)}</span></span>
       <span class="num" style="font-weight:600">${m.value > 0.5 ? U.usd(m.value, 0) : ''}</span>
-      <span class="muted tiny">${U.esc(m.etf || '')}${m.since ? ' · since ' + U.day(m.since) : ''}${/group cap/.test(m.status[1]) ? ' · group cap' : /partial/.test(m.status[1]) ? ' · partial' : ''}</span>
+      <span class="muted tiny">${U.esc(m.etf || '')}${m.since ? ' · since ' + U.day(m.since) : ''}${/group cap/.test(m.status[1]) ? ' · group cap' : /partial/.test(m.status[1]) ? ' · partial' : /fresh buy/.test(m.status[1]) ? ' · ' + U.esc(m.status[1].toLowerCase()) : ''}</span>
       <span class="num tiny ${U.cls(m.open_pnl)}">${m.open_pnl != null ? U.sgnUsd(m.open_pnl, 0) : ''}</span></a>`;
     const st = (m) => m.status[1];
     const inT = pv.members.filter((m) => /^In a trade/.test(st(m)));

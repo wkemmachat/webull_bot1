@@ -28,9 +28,18 @@ def _ev(target):
     return {"ok": True, "target": target, "bar_time": int(NOW.timestamp())}
 
 
+def _ready(sids):
+    """Members seen out since they joined (as after a first check): their next signal is a fresh buy."""
+    c = pool.cfg(MODE)
+    for sid in sids:
+        c["members"][sid]["ready"] = 1
+    pool._save(MODE, c)
+
+
 def _on(members, slot=15.0, cap=25.0, minp=2.0):
     pool.set_members(MODE, members)
     pool.set_settings(MODE, on_=True, slot=slot, cap=cap, minp=minp)
+    _ready(members)
 
 
 def _cash(sid):
@@ -70,6 +79,7 @@ def test_short_of_cash_is_shared_and_under_the_smallest_trade_waits(clean):
     assert max(each) - min(each) < 0.02 and abs(sum(each) - 20_000) < 0.05   # slots of 10,000 each, 20,000 free: shared
     # nothing free now: a fourth member with a signal waits for money
     pool.set_members(MODE, ["qld_split_2c", "rom_split_2c", "sso_macd_calm", "ddm_calm_guard"])
+    _ready(["ddm_calm_guard"])
     evs["ddm_calm_guard"] = (S.get("ddm_calm_guard"), _ev({"DDM": 0.99}))
     out = pool.step(MODE, evs, NOW)
     assert "ddm_calm_guard" in out["waiting"] and _cash("ddm_calm_guard") == 0
@@ -269,3 +279,24 @@ def test_fractions_sell_to_two_decimals_and_crumbs_do_not_block_the_pool(clean, 
     assert _cash(sid) == 0                                             # the crumb does not keep the money out
     pool.step(MODE, {sid: (S.get(sid), _ev({"QLD": 0.99}))}, NOW, None)
     assert _cash(sid) > 0                                              # and it still gets money for its next trade
+
+
+def test_a_member_that_joins_during_a_trade_waits_for_a_fresh_buy(clean):
+    """1 Dec 2026 (INDL joined in a trade that began 15 Oct): no money until the pool has seen it out once since it joined."""
+    _reset()
+    pool.set_members(MODE, ["qld_split_2c"])
+    pool.set_settings(MODE, on_=True, slot=15.0, cap=25.0, minp=2.0)
+    s = S.get("qld_split_2c")
+    inn = {"qld_split_2c": (s, _ev({"QLD": 0.99}))}
+    out = pool.step(MODE, inn, NOW)
+    assert not out["funded"] and _cash("qld_split_2c") == 0                 # its trade began before it joined
+    db.run("INSERT OR REPLACE INTO strategy_state(strategy, state, label, target, ok, signal_time) VALUES(?,?,?,?,?,?)",
+           ("qld_split_2c", "trend", "IN", '{"QLD": 0.99}', 1, int(NOW.timestamp()) - 40 * 86400))
+    m = next(x for x in pool.view(MODE)["members"] if x["id"] == "qld_split_2c")
+    assert m["status"][1].startswith("Waits for a fresh buy · in since")
+    pool.step(MODE, {"qld_split_2c": (s, _ev({}))}, NOW)                    # out at a close: ready
+    assert pool.cfg(MODE)["members"]["qld_split_2c"].get("ready")
+    out = pool.step(MODE, inn, NOW)                                         # the next buy is fresh
+    assert out["funded"] and _cash("qld_split_2c") == 15_000.0
+    pool.set_members(MODE, ["qld_split_2c", "rom_split_2c"])                # adding another member keeps this one ready
+    assert pool.cfg(MODE)["members"]["qld_split_2c"].get("ready") and not pool.cfg(MODE)["members"]["rom_split_2c"].get("ready")
