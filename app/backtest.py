@@ -348,7 +348,8 @@ def _run_daily(strat, now, cost, delay=0):
         v = B.value(pxc)
         eq.append(v)
         w = B.weights(pxc)
-        expo.append(w.get(trade, 0.0))
+        hs = strat.hedge_sym() if hasattr(strat, "hedge_sym") else ""
+        expo.append(w.get(trade, 0.0) + (w.get(hs, 0.0) if hs else 0.0))    # a bear hedge counts as money at work
         st = states[d]
         held_state.append(st)
         if hasattr(strat, "target_at"):              # split mixes: the day's target straight from the frame

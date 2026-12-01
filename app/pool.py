@@ -566,7 +566,7 @@ def _series(sid):
     s = r["series"]
     idx = pd.to_datetime(s["t"], unit="s").normalize()
     eq = pd.Series(s["strategy"], index=idx, dtype=float)
-    ex = pd.Series(s["expo"], index=idx, dtype=float)
+    ex = pd.Series(s["expo"], index=idx, dtype=float).abs()     # a short leg (net exposure below 0) is a trade too
     eq, ex = eq[~eq.index.duplicated(keep="last")], ex[~ex.index.duplicated(keep="last")]
     return eq, ex
 
