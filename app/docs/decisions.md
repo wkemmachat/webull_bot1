@@ -1,6 +1,10 @@
 <!--{"title": "Design decisions", "group": "Help"}-->
 # Design decisions (October 2026)
 
+- **ROM hedge: QID instead of TECS** (1 Dec 2026): Webull Thailand refused the TECS test trade (OPENAPI_LEVER_REVERSE_ETF_LIMIT:
+  this account may trade only −2x, −1x and 2x leveraged and inverse ETFs). The hedge now holds QID (−2x Nasdaq-100, about
+  $490M a day) at 50% of the money, the same −1x exposure as TECS at a third; still switched off until a QID test trade.
+  Bot backtest 10 years 63.8% / −30.9% (TECS 64.9%, REW −2x tech 65.5% but only about $0.6M a day; hedge off 57.8%).
 - **ROM · Split 2C upgraded to Strategy 3** (1 Dec 2026, ROM research round 5, your request: replace in place, hedge off until a
   TECS test trade): legs A (EMA150 + calm), B (ROC252 + credit) and C (new: IYW Supertrend 30×5 + calm) in thirds, reset each
   January, and a bear hedge: 33% TECS after a close where no leg holds ROM and LQD ÷ IEF is below its SMA100

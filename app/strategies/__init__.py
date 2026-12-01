@@ -34,8 +34,9 @@ ROM_2C_LEGS = [
                 "rsi_buy": 0.0, "exit_ma": 5, "dip_ibs_max": 0.2, "dip_ibs_symbol": "ROM", "jumpy_ibs_max": 0.0, "target_vol_pct": 0.0}},
 ]
 # 1 Dec 2026 ROM research round 5, Strategy 3: rule sets A (= ROM_TODAY), B (= the 2C leg) and C (IYW Supertrend 30×5 + calm, A's
-# dips) in thirds, reset each January, plus a bear hedge: TECS at a third of the money after a close where no rule set holds ROM
-# and LQD ÷ IEF is below its SMA100.
+# dips) in thirds, reset each January, plus a bear hedge after a close where no rule set holds ROM and LQD ÷ IEF is below its
+# SMA100. The research's hedge is TECS (−3x tech) at a third; Webull TH allows at most −2x (OPENAPI_LEVER_REVERSE_ETF_LIMIT,
+# 1 Dec 2026), so the bot holds QID (−2x Nasdaq-100, liquid) at half the money: the same −1x exposure.
 ROM_S3_LEGS = [
     {"name": "A · EMA150 trend + calm + RSI & IBS dips", "type": "trend_gate", "params": dict(_ROM_TODAY)},
     {"name": "B · ROC252 + credit + 3-down & IBS dips", "type": "trend_gate", "params": dict(ROM_2C_LEGS[1]["params"])},
@@ -117,10 +118,11 @@ DEFAULTS = [
     ("qld_split_2c", "split_mix", "QLD · Split 2C (3 strategies, a third each)", "#2F9E44",
      {"signal": "QQQ", "trade": "QLD", "rebalance_legs": "yearly", "legs": json.dumps(QLD_2C_LEGS)}, {}),
     # 15 Nov 2026 round 2 ROM split C (67% A + 33% B); upgraded in place on 1 Dec 2026 to ROM research round 5 Strategy 3 (A, B,
-    # C in thirds + TECS bear hedge, the hedge not traded until a TECS test trade). Same id: keeps its money and pool place.
+    # C in thirds + bear hedge, QID at 50% since Webull TH refuses TECS; not traded until a QID test trade). Same id: keeps its
+    # money and pool place.
     ("rom_split_2c", "split_mix", "ROM · Three-way split + bear hedge (Strategy 3)", "#0CA678",
-     {"signal": "IYW", "trade": "ROM", "rebalance_legs": "yearly", "legs": json.dumps(ROM_S3_LEGS), "hedge_symbol": "TECS",
-      "hedge_pct": 33.33, "hedge_credit_ma": 100, "hedge_trade": False}, {}),
+     {"signal": "IYW", "trade": "ROM", "rebalance_legs": "yearly", "legs": json.dumps(ROM_S3_LEGS), "hedge_symbol": "QID",
+      "hedge_pct": 50.0, "hedge_credit_ma": 100, "hedge_trade": False}, {}),
     # 15 Nov 2026 "Strategy research and stress tests", round 1 SSO-A: SSO while SPY's EMA60 is above its EMA130 (a slow MACD
     # above zero) and calm; below it, dip trades after SPY IBS < 0.20 (sold above SMA5) and one-day buys after RSI(2) < 10.
     # Added with no money.
@@ -281,6 +283,9 @@ UPGRADES = [
      {"trade": "CWEB", "signal": "KWEB", "gate": "FXI", "hk_index": "^HSI", "don_entry": 20, "don_exit": 15, "gate_ma": 200,
       "target_vol_pct": 30.0, "vol_days": 20, "size_band_pct": 20.0, "trail_pct": 15.0, "big_drop_pct": 3.0, "tp_pct": 4.0,
       "small_drop_pct": 1.75, "small_size_pct": 40.0, "small_limit_pct": 1.0, "cash_buffer_pct": 1.0, "rebalance_band_pct": 5.0}),
+    # 1 Dec 2026: ROM Strategy 3 hedge TECS 33% → QID 50% (Webull TH refused TECS: −3x not allowed on this account).
+    ("rom_qid_2026_12", "rom_split_2c", {"signal": "IYW", "trade": "ROM", "rebalance_legs": "yearly", "legs": json.dumps(ROM_S3_LEGS),
+                                         "hedge_symbol": "TECS", "hedge_pct": 33.33, "hedge_credit_ma": 100, "hedge_trade": False}),
     # 1 Dec 2026: ROM Split 2C → Strategy 3 (round 5). See ROM_S3_LEGS.
     ("rom_s3_2026_12", "rom_split_2c", {"signal": "IYW", "trade": "ROM", "rebalance_legs": "yearly", "legs": json.dumps(ROM_2C_LEGS)}),
     # 1 Dec 2026: RAM A → A2 (round 3). Bot backtest (US-only model) since Dec 2002 34.2 / −65.9 (was 34.9 / −71.1).
@@ -295,7 +300,9 @@ UPGRADE_WHY = {"cash_parking_2026_10": "Parks in cash instead of BIL (each BIL r
                "cweb_pick5_2026_11": "Pick 5 (CWEB research round 5): calm-market skip on big crashes, small crashes only after a weak week",
                "ram_a2_2026_12": "A2 (RAM research round 3): dip buys only while MU and SMH are up over 126 days",
                "rom_s3_2026_12": "Strategy 3 (ROM research round 5): three rule sets in thirds (new: IYW Supertrend 30×5 + calm) and a "
-                                 "TECS bear hedge, shown but not traded until you switch it on after a TECS test trade"}
+                                 "QID bear hedge, shown but not traded until you switch it on after a QID test trade",
+               "rom_qid_2026_12": "Bear hedge in QID (−2x Nasdaq-100) at 50% instead of TECS (−3x) at 33%: Webull Thailand allows at "
+                                 "most −2x funds on this account; still switched off until a QID test trade"}
 # The default name that goes with the old settings: renamed with the upgrade (a name you changed is kept).
 UPGRADE_NAMES = {"aibu_s2ppp_2026_11": "AIBU · Breakout + calm + fast stop + dips (S2++)",
                  "chau_s5_2026_11": "CHAU · Half trend + half dip, yuan filter (S4)",

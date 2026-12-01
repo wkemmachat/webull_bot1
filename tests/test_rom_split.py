@@ -105,7 +105,7 @@ def test_default_added_quietly(clean):
     r = S.row("rom_split_2c")
     assert r and r["type"] == "split_mix" and "rom_split_2c" in S.QUIET_DEFAULTS
     st = S.get("rom_split_2c")
-    assert set(st.trade_symbols()) == {"ROM", "GLD", "TECS"} and set(st.read_symbols()) == {"IYW", "ROM", "LQD", "IEF", "TECS"}
+    assert set(st.trade_symbols()) == {"ROM", "GLD", "QID"} and set(st.read_symbols()) == {"IYW", "ROM", "LQD", "IEF", "QID"}
     assert st.params["hedge_trade"] is False and len(st.legs()) == 3 and st.legs()[2].params["ma_type"] == "ST"
     assert st.legs()[0].params == S.get("rom_vol_ibs").params | {"cash_buffer_pct": st.legs()[0].params["cash_buffer_pct"]}
     from app import backtest
@@ -146,10 +146,10 @@ def test_bear_hedge_on_only_when_every_leg_is_out_and_credit_weak():
     assert (fb["hedge_sig"].values == sig).all() and (fb["hedge_w"] == 0).all()  # switched off: shown, not held
     d = fa.index[sig][-1].date() if sig.any() else None
     if d:
-        assert "TECS" in on.target_at(d) and "TECS" not in off.target_at(d)
+        assert "QID" in on.target_at(d) and "QID" not in off.target_at(d)
         assert fa.loc[fa.index[sig][-1], "state"] == "hedge"
     ev = off.evaluate(NOW)
-    assert any(c["k"].startswith("Bear hedge · TECS") for c in ev["checks"]) and "TECS" not in ev["target"]
+    assert any(c["k"].startswith("Bear hedge · QID") for c in ev["checks"]) and "QID" not in ev["target"]
     cols, rows, worst = on.check_table(NOW, 12)
     assert "Hedge signal" in cols and worst < 1e-6
     assert any("Bear hedge" in r for r in on.describe()["rules"])
@@ -162,5 +162,18 @@ def test_split_2c_is_upgraded_in_place_to_strategy_3(clean):
     db.set_state("upgrades_done", [x for x in (db.get_state("upgrades_done") or []) if not x.startswith("rom_s3_2026_12")])
     assert "rom_split_2c" in S.upgrade_defaults()
     r = S.row("rom_split_2c")
-    assert r["name"] == "ROM · Three-way split + bear hedge (Strategy 3)" and r["params"]["hedge_symbol"] == "TECS"
+    assert r["name"] == "ROM · Three-way split + bear hedge (Strategy 3)" and r["params"]["hedge_symbol"] == "QID" and r["params"]["hedge_pct"] == 50.0
     assert len(json.loads(r["params"]["legs"])) == 3
+
+
+def test_tecs_hedge_moves_to_qid(clean):
+    """1 Dec 2026: Webull TH refused TECS (−3x); a strategy already on Strategy 3 with TECS moves to QID at 50%, still off."""
+    from app import db
+    from app.strategies import ROM_S3_LEGS
+    old = {"signal": "IYW", "trade": "ROM", "rebalance_legs": "yearly", "legs": json.dumps(ROM_S3_LEGS), "hedge_symbol": "TECS",
+           "hedge_pct": 33.33, "hedge_credit_ma": 100, "hedge_trade": False}
+    db.run("UPDATE strategies SET params=? WHERE id='rom_split_2c'", (json.dumps(old),))
+    db.set_state("upgrades_done", [x for x in (db.get_state("upgrades_done") or []) if not x.startswith("rom_qid_2026_12")])
+    assert "rom_split_2c" in S.upgrade_defaults()
+    p = S.row("rom_split_2c")["params"]
+    assert p["hedge_symbol"] == "QID" and p["hedge_pct"] == 50.0 and p["hedge_trade"] is False

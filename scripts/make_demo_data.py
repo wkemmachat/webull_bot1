@@ -63,7 +63,7 @@ def main(out: Path, days: int, now=None):
     qqq = daily(3, nd, 380, 0.0007, 0.012, now)
     smh = daily(4, nd, 180, 0.0008, 0.018, now)
     gld = daily(5, nd, 200, 0.0004, 0.009, now)
-    for name, df in {"QQQ": qqq, "SMH": smh, "GLD": gld, "QLD": lever(qqq, 2, 70), "USD": lever(smh, 2, 50), "TSXU": lever(smh, 2, 60), "SSG": lever(smh, -2, 25),
+    for name, df in {"QQQ": qqq, "SMH": smh, "GLD": gld, "QLD": lever(qqq, 2, 70), "QID": lever(qqq, -2, 40), "USD": lever(smh, 2, 50), "TSXU": lever(smh, 2, 60), "SSG": lever(smh, -2, 25),
                      "UGL": lever(gld, 2, 40), "AGQ": lever(daily(6, nd, 30, 0.0004, 0.016, now), 2, 35),
                      "BIL": daily(7, nd, 91.0, 0.00015, 0.0003, now), "SGOV": daily(8, nd, 100.2, 0.00015, 0.0003, now),
                      "SPY": daily(9, nd, 500, 0.0005, 0.01, now)}.items():
@@ -71,7 +71,7 @@ def main(out: Path, days: int, now=None):
     slv = daily(6, nd, 30, 0.0004, 0.016, now)                       # 1x silver (the same path AGQ is built from)
     slv.to_csv(out / "SLV_1d.csv", index=False)
     iyw = daily(10, nd, 150, 0.0008, 0.014, now)                     # US technology (ROM's index) and ROM itself
-    for name, df in {"IYW": iyw, "ROM": lever(iyw, 2, 60), "TECS": lever(iyw, -3, 20), "AIBU": lever(iyw, 2, 30), "FDN": daily(45, nd, 200, 0.0004, 0.016, now)}.items():
+    for name, df in {"IYW": iyw, "ROM": lever(iyw, 2, 60), "AIBU": lever(iyw, 2, 30), "FDN": daily(45, nd, 200, 0.0004, 0.016, now)}.items():
         df.to_csv(out / f"{name}_1d.csv", index=False)
     dia = daily(11, nd, 420, 0.0004, 0.010, now)                     # Dow 1x and DDM
     for name, df in {"DIA": dia, "DDM": lever(dia, 2, 80)}.items():

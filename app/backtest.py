@@ -89,8 +89,8 @@ def _norm(h, daily):
 
 
 # ---------------------------------------------------------------- 20 years: prices before an ETF existed
-SYNTH = {"QLD": "QQQ", "USD": "SMH", "ROM": "IYW", "TECS": "IYW"}   # leveraged ETF ← its index
-SYNTH_LEV = {"TECS": -3.0}                   # leverage when not 2x (TECS: −3x technology, real from Dec 2008)
+SYNTH = {"QLD": "QQQ", "USD": "SMH", "ROM": "IYW", "TECS": "IYW", "REW": "IYW", "QID": "QQQ"}   # leveraged ETF ← its index
+SYNTH_LEV = {"TECS": -3.0, "REW": -2.0, "QID": -2.0}   # leverage when not 2x (TECS −3x tech from Dec 2008, REW −2x tech, QID −2x Nasdaq-100)
 SYNTH_FROM = date(2006, 1, 3)               # with a year of indicator warm-up the backtests start about Oct 2006
 SYNTH_FEE_Y = 0.0095
 TBILL_Y = {2004: 0.014, 2005: 0.031, 2006: 0.047, 2007: 0.044}

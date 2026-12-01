@@ -118,15 +118,19 @@ def test_bad_recipient_id_is_refused(clean):
         notify.save_settings({"recipients": [{"id": "not-an-id", "name": "x"}]})
 
 
-def test_routine_alerts_wait_and_go_out_together(line):
+def test_routine_alerts_wait_and_go_out_together(line, monkeypatch):
     """1 Dec 2026: routine alerts wait up to 15 minutes, so a burst (many plans finishing at the open) is one message."""
     db.set_settings({"line_gather_min": "15"})
+    clock = {"t": 0}
+    monkeypatch.setattr(notify.time, "time", lambda: clock["t"])     # the queue's 6-hour window follows the test's clock
     base = int(datetime.now(notify.TZ).replace(hour=14, minute=0, second=0, microsecond=0).timestamp())   # 14:00 today, clear of digests
     for k, txt in enumerate(["QLD plan finished", "USD plan finished", "ROM plan finished"]):
         notify.send("plan_done", txt)
         db.run("UPDATE line_queue SET t=? WHERE text=?", (base - 600 + k * 60, txt))
+    clock["t"] = base
     notify.dispatch(datetime.fromtimestamp(base, notify.TZ))
     assert not line                                                  # oldest 10 minutes: still gathering
+    clock["t"] = base + 301
     notify.dispatch(datetime.fromtimestamp(base + 301, notify.TZ))
     assert len(line) == 1 and all(x in line[0][1] for x in ("QLD", "USD", "ROM")) and "3 alerts" in line[0][1]
 
