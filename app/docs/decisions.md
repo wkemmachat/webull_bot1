@@ -1,6 +1,12 @@
 <!--{"title": "Design decisions", "group": "Help"}-->
 # Design decisions (October 2026)
 
+- **ROM · Split 2C upgraded to Strategy 3** (1 Dec 2026, ROM research round 5, your request: replace in place, hedge off until a
+  TECS test trade): legs A (EMA150 + calm), B (ROC252 + credit) and C (new: IYW Supertrend 30×5 + calm) in thirds, reset each
+  January, and a bear hedge: 33% TECS after a close where no leg holds ROM and LQD ÷ IEF is below its SMA100
+  ([page](#/docs/strategy-rom-split-2c)). New: the *Trend + calm gate* type has a Supertrend trend (ST); the split type has the
+  hedge settings (*Bear hedge: trade it* starts off). Bot backtest 10 years: hedge on 64.9% / −30.0%, hedge off 57.8% / −29.0%
+  (old Split 2C 59.4% / −31.2%). Same id, so its money, pool place and history stay.
 - **USD Strategy 1S and Strategy 1+ added** (1 Dec 2026, USD research round 2, your request: both, beside the USD strategies
   already there, no money): the `trend_credit_dip` type (TSXU 2+) gained an SMA option, dips split by trend (SMH IBS < 0.30
   below the trend, USD IBS < 0.15 when the trend is up but jumpy), a half hold when only credit is weak, and an optional short

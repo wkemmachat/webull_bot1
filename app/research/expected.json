@@ -428,20 +428,20 @@
   },
   "rom_split_2c": {
    "doc": "strategy-rom-split-2c",
-   "reviewed": "2026-11-15",
+   "reviewed": "2026-12-01",
    "expect": {
-    "cagr": 61.0,
-    "maxdd": -26.3,
+    "cagr": 57.8,
+    "maxdd": -29.0,
     "basis": "10 yr, real fee",
     "period": "Oct 2016 – Oct 2026",
-    "note": "The bot's own backtest on Yahoo daily prices at Webull's real fee (0.11% per buy and per sell), Oct 2016 – Oct 2026, cash earning nothing (research \"Strategy research and stress tests\", round 2 ROM split C, 15 Nov 2026). The walk-forward check of the research (rules picked on the past only) made about 43% a year on ROM over the same kind of period: plan with the haircut."
+    "note": "The bot's own 10-year backtest of Strategy 3 with the TECS hedge switched off (as set until a TECS test trade): 57.8% a year, worst fall −29.0%. With the hedge on: 64.9% / −30.0%. The research's walk-forward check of ROM rules made about 39% a year and the 2000–2002 crash (built prices) cost about 80%: plan with the haircut."
    },
    "research": {
-    "source": "Strategy research and stress tests, 15 Nov 2026 · round 2 ROM split C (9 of 11 stress tests)",
+    "source": "ROM research round 5, 1 Dec 2026 · Strategy 3 (three-way split + simpler bear hedge)",
     "period": "Nov 2016 – Nov 2026",
-    "cagr": 60.7,
-    "maxdd": -26.3,
-    "bench": "ROM · Trend + Vol + RSI & IBS dips on the same prices: 59.6% a year, worst fall −36.4%; since 2006 the split 38.7% / −34.6% vs 37.4% / −40.6%; ROM held 35.8% / −67.5%"
+    "cagr": 64.6,
+    "maxdd": -31.3,
+    "bench": "Three-way without the hedge 57.4% / −29.1%; old Split 2C 59.4% / −31.2%; since 2006 Strategy 3 45.8% / −32.1%; fee 0.25% 57.0%; a day late 46.2%; ROM held 33.3% / −67.6%"
    }
   },
   "sso_macd_calm": {
@@ -835,6 +835,7 @@
   "2026-12-01 indl_s1pp: added (INDL round 3, S1++): planning 11.5% / −44.0% since 2008",
   "2026-12-01 brzu_s1p: added (BRZU round 2, S1+): planning 19.1% / −44.8%",
   "2026-12-01 usd_s1s: added (USD round 2, Strategy 1S): planning 55.7% / −64.4%",
-  "2026-12-01 usd_s1plus: added (USD round 2, Strategy 1+): planning 47.3% / −58.0%"
+  "2026-12-01 usd_s1plus: added (USD round 2, Strategy 1+): planning 47.3% / −58.0%",
+  "2026-12-01 rom_split_2c: upgraded in place to ROM round 5 Strategy 3 (hedge off until a TECS test trade): planning 57.8% / −29.0% (hedge on 64.9% / −30.0%)"
  ]
 }

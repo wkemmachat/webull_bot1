@@ -33,6 +33,15 @@ ROM_2C_LEGS = [
                 "ma_days": 252, "vol_gate_q": 0.0, "credit_ma": 100, "credit_a": "LQD", "credit_b": "IEF", "dip_entry": "3DOWN",
                 "rsi_buy": 0.0, "exit_ma": 5, "dip_ibs_max": 0.2, "dip_ibs_symbol": "ROM", "jumpy_ibs_max": 0.0, "target_vol_pct": 0.0}},
 ]
+# 1 Dec 2026 ROM research round 5, Strategy 3: rule sets A (= ROM_TODAY), B (= the 2C leg) and C (IYW Supertrend 30×5 + calm, A's
+# dips) in thirds, reset each January, plus a bear hedge: TECS at a third of the money after a close where no rule set holds ROM
+# and LQD ÷ IEF is below its SMA100.
+ROM_S3_LEGS = [
+    {"name": "A · EMA150 trend + calm + RSI & IBS dips", "type": "trend_gate", "params": dict(_ROM_TODAY)},
+    {"name": "B · ROC252 + credit + 3-down & IBS dips", "type": "trend_gate", "params": dict(ROM_2C_LEGS[1]["params"])},
+    {"name": "C · Supertrend 30×5 + calm + RSI & IBS dips", "type": "trend_gate",
+     "params": {**_ROM_TODAY, "ma_type": "ST", "ma_days": 30, "st_mult": 5.0, "vol_gate_q": 80.0, "vol_lookback": 126}},
+]
 DEFAULTS = [
     ("gold_sta", "supertrend", "Gold #1 · Supertrend + ADX", "#F2C14E",
      {"symbol": "GC", "atr": 30, "mult": 2.5, "adx_min": 20, "adx_len": 14, "etf": "UGL", "cash_etf": ""}, {}),
@@ -107,11 +116,11 @@ DEFAULTS = [
     # QLD-B (IBD or SMA200 trend + calm, vol 60%) and QLD-C (IBD trend + calm, vol 40%), rebalanced once a year. Added with no money.
     ("qld_split_2c", "split_mix", "QLD · Split 2C (3 strategies, a third each)", "#2F9E44",
      {"signal": "QQQ", "trade": "QLD", "rebalance_legs": "yearly", "legs": json.dumps(QLD_2C_LEGS)}, {}),
-    # 15 Nov 2026 "Strategy research and stress tests", round 2 ROM split C: 67% in ROM · Trend + Vol + RSI & IBS dips (the same
-    # rules as rom_vol_ibs) and 33% in a new rule (IYW ROC252 + credit check, 3-down and ROM IBS dips, half GLD when out),
-    # rebalanced once a year. Added with no money.
-    ("rom_split_2c", "split_mix", "ROM · Split 2C (today's best 67% + ROC252 & credit 33%)", "#0CA678",
-     {"signal": "IYW", "trade": "ROM", "rebalance_legs": "yearly", "legs": json.dumps(ROM_2C_LEGS)}, {}),
+    # 15 Nov 2026 round 2 ROM split C (67% A + 33% B); upgraded in place on 1 Dec 2026 to ROM research round 5 Strategy 3 (A, B,
+    # C in thirds + TECS bear hedge, the hedge not traded until a TECS test trade). Same id: keeps its money and pool place.
+    ("rom_split_2c", "split_mix", "ROM · Three-way split + bear hedge (Strategy 3)", "#0CA678",
+     {"signal": "IYW", "trade": "ROM", "rebalance_legs": "yearly", "legs": json.dumps(ROM_S3_LEGS), "hedge_symbol": "TECS",
+      "hedge_pct": 33.33, "hedge_credit_ma": 100, "hedge_trade": False}, {}),
     # 15 Nov 2026 "Strategy research and stress tests", round 1 SSO-A: SSO while SPY's EMA60 is above its EMA130 (a slow MACD
     # above zero) and calm; below it, dip trades after SPY IBS < 0.20 (sold above SMA5) and one-day buys after RSI(2) < 10.
     # Added with no money.
@@ -272,6 +281,8 @@ UPGRADES = [
      {"trade": "CWEB", "signal": "KWEB", "gate": "FXI", "hk_index": "^HSI", "don_entry": 20, "don_exit": 15, "gate_ma": 200,
       "target_vol_pct": 30.0, "vol_days": 20, "size_band_pct": 20.0, "trail_pct": 15.0, "big_drop_pct": 3.0, "tp_pct": 4.0,
       "small_drop_pct": 1.75, "small_size_pct": 40.0, "small_limit_pct": 1.0, "cash_buffer_pct": 1.0, "rebalance_band_pct": 5.0}),
+    # 1 Dec 2026: ROM Split 2C → Strategy 3 (round 5). See ROM_S3_LEGS.
+    ("rom_s3_2026_12", "rom_split_2c", {"signal": "IYW", "trade": "ROM", "rebalance_legs": "yearly", "legs": json.dumps(ROM_2C_LEGS)}),
     # 1 Dec 2026: RAM A → A2 (round 3). Bot backtest (US-only model) since Dec 2002 34.2 / −65.9 (was 34.9 / −71.1).
     ("ram_a2_2026_12", "ram_mom_calm",
      {"trade": "RAM", "mom_symbols": "MU,SMH", "mom_days": 126, "fast_symbol": "MU", "fast_days": 20, "calm_symbol": "SMH", "vol_days": 20,
@@ -282,12 +293,15 @@ UPGRADE_WHY = {"cash_parking_2026_10": "Parks in cash instead of BIL (each BIL r
                "aibu_s2ppp_2026_11": "S2+++ (AIBU research round 5): smarter dip buys, same trend, size and fast stop",
                "chau_s5_2026_11": "S5 (CHAU research round 5): the trend half sized by CHAU's volatility, same signals",
                "cweb_pick5_2026_11": "Pick 5 (CWEB research round 5): calm-market skip on big crashes, small crashes only after a weak week",
-               "ram_a2_2026_12": "A2 (RAM research round 3): dip buys only while MU and SMH are up over 126 days"}
+               "ram_a2_2026_12": "A2 (RAM research round 3): dip buys only while MU and SMH are up over 126 days",
+               "rom_s3_2026_12": "Strategy 3 (ROM research round 5): three rule sets in thirds (new: IYW Supertrend 30×5 + calm) and a "
+                                 "TECS bear hedge, shown but not traded until you switch it on after a TECS test trade"}
 # The default name that goes with the old settings: renamed with the upgrade (a name you changed is kept).
 UPGRADE_NAMES = {"aibu_s2ppp_2026_11": "AIBU · Breakout + calm + fast stop + dips (S2++)",
                  "chau_s5_2026_11": "CHAU · Half trend + half dip, yuan filter (S4)",
                  "cweb_pick5_2026_11": "CWEB · Trend + Hang Seng crash buys",
-                 "ram_a2_2026_12": "RAM · Momentum + calm + one-day dips"}
+                 "ram_a2_2026_12": "RAM · Momentum + calm + one-day dips",
+                 "rom_s3_2026_12": "ROM · Split 2C (today's best 67% + ROC252 & credit 33%)"}
 # Added with LINE alerts off: they hold no money until you move some to them (turn LINE on in the strategy when you do).
 QUIET_DEFAULTS = {"usd_smh_ibs", "rom_vol_ibs", "gold_trend_calm", "silver_gold_ok", "silver_lead_1x", "ddm_calm_guard",
                   "sso_calm_guard", "rxl_calm_guard", "usd_trend_split", "qld_split_2c",

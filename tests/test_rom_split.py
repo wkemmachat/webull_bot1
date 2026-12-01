@@ -15,7 +15,7 @@ def default(sid):
     return dict(S.DEFAULTS[[d[0] for d in S.DEFAULTS].index(sid)][4])
 
 
-P = default("rom_split_2c")
+P = {"signal": "IYW", "trade": "ROM", "rebalance_legs": "yearly", "legs": json.dumps(S.ROM_2C_LEGS)}   # Split 2C before Strategy 3
 LEGS = json.loads(P["legs"])
 NEW = LEGS[1]["params"]
 
@@ -105,8 +105,62 @@ def test_default_added_quietly(clean):
     r = S.row("rom_split_2c")
     assert r and r["type"] == "split_mix" and "rom_split_2c" in S.QUIET_DEFAULTS
     st = S.get("rom_split_2c")
-    assert set(st.trade_symbols()) == {"ROM", "GLD"} and set(st.read_symbols()) == {"IYW", "ROM", "LQD", "IEF"}
+    assert set(st.trade_symbols()) == {"ROM", "GLD", "TECS"} and set(st.read_symbols()) == {"IYW", "ROM", "LQD", "IEF", "TECS"}
+    assert st.params["hedge_trade"] is False and len(st.legs()) == 3 and st.legs()[2].params["ma_type"] == "ST"
     assert st.legs()[0].params == S.get("rom_vol_ibs").params | {"cash_buffer_pct": st.legs()[0].params["cash_buffer_pct"]}
     from app import backtest
     out = backtest.run("rom_split_2c")
     assert out.get("ok") is not False and "MAX" in out["stats"]
+
+
+# ---------------------------------------------------------------- Strategy 3 (ROM round 5, 1 Dec 2026): Supertrend leg + bear hedge
+S3 = default("rom_split_2c")
+
+
+def test_supertrend_leg_matches_the_indicator_and_the_long_way():
+    from app import indicators as I
+    lg = S.TYPES["trend_gate"]({"id": "t_st", "name": "C", "params": json.loads(S3["legs"])[2]["params"]})
+    assert lg.ma_name() == "Supertrend 30×5"
+    fr = lg.frame(NOW)
+    fr = fr[fr["state"] != ""]
+    sg = md.daily_closed("IYW", NOW)
+    sg = sg[~sg.index.duplicated(keep="last")]
+    st = I.supertrend(sg["h"].values, sg["l"].values, sg["c"].values, 30, 5.0)
+    pos = sg.index.get_indexer(fr.index)
+    assert np.allclose(fr["ma"].values, st["line"][pos]) and (fr["up"].values == st["up"][pos]).all()
+    cols, rows, worst = lg.check_table(NOW, 12)
+    assert rows and worst < 1e-6
+    with pytest.raises(ValueError):
+        S.TYPES["trend_gate"].merge_params({**json.loads(S3["legs"])[2]["params"], "ma_type": "XX"})
+
+
+def test_bear_hedge_on_only_when_every_leg_is_out_and_credit_weak():
+    on = mix({**S3, "hedge_trade": True})
+    off = mix(S3)
+    fa, fb = on.frame(NOW), off.frame(NOW)
+    legs_w = fa[[f"l{k}_w" for k in (1, 2, 3)]].values
+    sig = fa["hedge_sig"].values
+    assert not (sig & (legs_w > 0.0005).any(axis=1)).any()                     # never while a leg holds ROM
+    assert (fa.loc[sig, "credit_pct"] < 0).all()
+    assert (fa["hedge_w"][sig] > 0.32).all() and (fa["hedge_w"][~sig] == 0).all()
+    assert (fb["hedge_sig"].values == sig).all() and (fb["hedge_w"] == 0).all()  # switched off: shown, not held
+    d = fa.index[sig][-1].date() if sig.any() else None
+    if d:
+        assert "TECS" in on.target_at(d) and "TECS" not in off.target_at(d)
+        assert fa.loc[fa.index[sig][-1], "state"] == "hedge"
+    ev = off.evaluate(NOW)
+    assert any(c["k"].startswith("Bear hedge · TECS") for c in ev["checks"]) and "TECS" not in ev["target"]
+    cols, rows, worst = on.check_table(NOW, 12)
+    assert "Hedge signal" in cols and worst < 1e-6
+    assert any("Bear hedge" in r for r in on.describe()["rules"])
+
+
+def test_split_2c_is_upgraded_in_place_to_strategy_3(clean):
+    from app import db
+    db.run("UPDATE strategies SET params=?, name=? WHERE id='rom_split_2c'",
+           (json.dumps(P), "ROM · Split 2C (today's best 67% + ROC252 & credit 33%)"))
+    db.set_state("upgrades_done", [x for x in (db.get_state("upgrades_done") or []) if not x.startswith("rom_s3_2026_12")])
+    assert "rom_split_2c" in S.upgrade_defaults()
+    r = S.row("rom_split_2c")
+    assert r["name"] == "ROM · Three-way split + bear hedge (Strategy 3)" and r["params"]["hedge_symbol"] == "TECS"
+    assert len(json.loads(r["params"]["legs"])) == 3

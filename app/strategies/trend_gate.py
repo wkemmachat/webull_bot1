@@ -122,9 +122,11 @@ class TrendGateDipStrategy(RegimeStrategy):
          "group": "Symbols"},
         {"key": "gold_symbol", "label": "Gold ETF", "kind": "symbol", "default": "GLD", "group": "Symbols",
          "help": "Used only when the gold share is above 0"},
-        {"key": "ma_type", "label": "Trend average type", "kind": "select", "default": "EMA", "options": ["SMA", "EMA", "ROC", "XEMA", "ICHI"], "group": "Rules",
+        {"key": "ma_type", "label": "Trend average type", "kind": "select", "default": "EMA", "options": ["SMA", "EMA", "ROC", "XEMA", "ICHI", "ST"], "group": "Rules",
          "help": "ROC: up while the close is above the close that many trading days ago; XEMA: up while the fast EMA is above "
-                 "this EMA (a slow MACD above zero)"},
+                 "this EMA (a slow MACD above zero); ST: up while the Supertrend is up (the trend average is its ATR length)"},
+        {"key": "st_mult", "label": "Supertrend: ATR multiplier", "kind": "float", "default": 3.0, "min": 0.5, "max": 10, "group": "Rules",
+         "help": "Only for ST"},
         {"key": "fast_days", "label": "XEMA: fast EMA (days)", "kind": "int", "default": 50, "min": 5, "max": 300, "group": "Rules",
          "help": "Only for XEMA"},
         {"key": "ichi_tenkan", "label": "Ichimoku: conversion line (days)", "kind": "int", "default": 9, "min": 2, "max": 100, "group": "Rules",
@@ -182,8 +184,8 @@ class TrendGateDipStrategy(RegimeStrategy):
     def merge_params(cls, given: dict) -> dict:
         out = super().merge_params(given)
         t = str(out.get("ma_type") or "").strip().upper()
-        if t not in ("SMA", "EMA", "ROC", "XEMA", "ICHI"):
-            raise ValueError(f"Trend average type: SMA, EMA, ROC, XEMA or ICHI (not {out.get('ma_type')})")
+        if t not in ("SMA", "EMA", "ROC", "XEMA", "ICHI", "ST"):
+            raise ValueError(f"Trend average type: SMA, EMA, ROC, XEMA, ICHI or ST (not {out.get('ma_type')})")
         if t == "ICHI" and not out["ichi_tenkan"] < out["ichi_kijun"] < out["ma_days"]:
             raise ValueError("Ichimoku: conversion line < base line < trend average (span B)")
         x = str(out.get("dip_exit") or "SMA").strip().upper()
@@ -303,6 +305,8 @@ class TrendGateDipStrategy(RegimeStrategy):
             return f"EMA{p['fast_days']} > EMA{p['ma_days']}"
         if p["ma_type"] == "ICHI":
             return f"Ichimoku cloud {p['ichi_tenkan']}/{p['ichi_kijun']}/{p['ma_days']}"
+        if p["ma_type"] == "ST":
+            return f"Supertrend {p['ma_days']}×{float(p['st_mult']):g}"
         return f"{p['ma_type']}{p['ma_days']}"
 
     def up_text(self):
@@ -311,6 +315,8 @@ class TrendGateDipStrategy(RegimeStrategy):
             return f"in an uptrend (EMA{p['fast_days']} above EMA{p['ma_days']})"
         if p["ma_type"] == "ICHI":
             return f"above its Ichimoku cloud ({p['ichi_tenkan']}/{p['ichi_kijun']}/{p['ma_days']})"
+        if p["ma_type"] == "ST":
+            return f"in a Supertrend uptrend ({p['ma_days']}, {float(p['st_mult']):g})"
         return f"above its close {p['ma_days']} days ago (ROC{p['ma_days']} > 0)" if p["ma_type"] == "ROC" else f"above {self.ma_name()}"
 
     # ---------------------------------------------------------------- the maths
@@ -330,6 +336,9 @@ class TrendGateDipStrategy(RegimeStrategy):
         if p["ma_type"] == "ICHI":
             ma_s, cloud_a, cloud_b = ichimoku_top(sg["h"].astype(float).values, sg["l"].astype(float).values, p["ichi_tenkan"],
                                                   p["ichi_kijun"], p["ma_days"], p["ichi_shift"])
+        elif p["ma_type"] == "ST":
+            st_r = I.supertrend(sg["h"].astype(float).values, sg["l"].astype(float).values, cs, p["ma_days"], float(p["st_mult"]))
+            ma_s = st_r["line"]
         elif p["ma_type"] == "ROC":
             ma_s = np.r_[np.full(min(p["ma_days"], len(cs)), np.nan), cs[:-p["ma_days"]]] if len(cs) > p["ma_days"] else np.full(len(cs), np.nan)
         else:
@@ -358,6 +367,8 @@ class TrendGateDipStrategy(RegimeStrategy):
                 elif cs[i] < bot[i]:
                     st_ = False
                 up_s[i] = st_
+        elif p["ma_type"] == "ST":                  # Supertrend direction (up when the line is the lower band)
+            up_s = ok_s & np.asarray(st_r["up"], dtype=bool)
         else:
             up_s = ok_s & (cs > np.nan_to_num(ma_s, nan=np.inf))
         sig_ibs_s = ibs_of(sg)
@@ -529,6 +540,9 @@ class TrendGateDipStrategy(RegimeStrategy):
             if p["ma_type"] == "XEMA":
                 return (f"{p['signal']} uptrend: EMA{p['fast_days']} {fr['fast'].iloc[i]:,.2f} above EMA{p['ma_days']} {ma:,.2f}"
                         + (" and calm" if p["vol_gate_q"] > 0 else "") + (" and credit OK" if self.credit_on() else ""))
+            if p["ma_type"] == "ST":
+                return (f"{p['signal']} Supertrend up ({c:,.2f}, line {ma:,.2f} below)" + (" and calm" if p["vol_gate_q"] > 0 else "")
+                        + (" and credit OK" if self.credit_on() else ""))
             if p["ma_type"] == "ROC":
                 return (f"{p['signal']} closed above its close {p['ma_days']} days ago ({c:,.2f} > {ma:,.2f})" + (" and calm" if p["vol_gate_q"] > 0 else "")
                         + (" and credit OK" if self.credit_on() else ""))
@@ -559,6 +573,8 @@ class TrendGateDipStrategy(RegimeStrategy):
                     else f"{p['signal']}'s cloud trend is off (it turns on above the cloud's top, {ma:,.2f})")
         if p["ma_type"] == "XEMA":
             return f"{p['signal']} trend off: EMA{p['fast_days']} {fr['fast'].iloc[i]:,.2f} ≤ EMA{p['ma_days']} {ma:,.2f}"
+        if p["ma_type"] == "ST":
+            return f"{p['signal']} Supertrend turned down: closed {c:,.2f}, line now {ma:,.2f} above"
         return f"{p['signal']} closed below {self.ma_name()} ({c:,.2f} ≤ {ma:,.2f})"
 
     def evaluate(self, now):
@@ -863,6 +879,7 @@ class TrendGateDipStrategy(RegimeStrategy):
                        f'"MACD" fast {p["fast_days"]} slow {p["ma_days"]} (EMA): MACD line above 0' if p["ma_type"] == "XEMA" else
                        f'"Ichimoku Cloud" Conversion Line {p["ichi_tenkan"]}, Base Line {p["ichi_kijun"]}, Leading Span B {p["ma_days"]}, '
                        f'Lagging Span {p["ichi_shift"] + 1}' if p["ma_type"] == "ICHI" else
+                       f'"Supertrend" ATR Length {p["ma_days"]}, Factor {float(p["st_mult"]):g}' if p["ma_type"] == "ST" else
                        f'"Moving Average{" Exponential" if p["ma_type"] == "EMA" else ""}" length {p["ma_days"]}')
                       + (f', "Relative Strength Index" length {p["rsi_len"]}' if (p["rsi_buy"] > 0 and not three and not ibs_e) or r1 > 0 else "") + f" on {p['signal']} daily; "
                       "IBS = (close − low) / (high − low); volatility: compare the bot's Volatility pane",
@@ -900,6 +917,34 @@ class TrendGateDipStrategy(RegimeStrategy):
         elif p["ma_type"] == "ROC":
             for i in range(L, n):
                 ma[i] = c[i - L]
+        elif p["ma_type"] == "ST":                     # Supertrend the long way: Wilder ATR seeded with a plain mean, ratcheted bands
+            hi_, lo_ = sg["h"].astype(float).tolist(), sg["l"].astype(float).tolist()
+            m_, trs = float(p["st_mult"]), []
+            for i in range(n):
+                trs.append(hi_[i] - lo_[i] if i == 0 else max(hi_[i] - lo_[i], abs(hi_[i] - c[i - 1]), abs(lo_[i] - c[i - 1])))
+            st_up, fu_, fl_, dirn, line = [False] * n, None, None, None, None
+            a_ = None
+            for i in range(n):
+                if i == L - 1:
+                    a_ = sum(trs[:L]) / L
+                elif i >= L:
+                    a_ = (a_ * (L - 1) + trs[i]) / L
+                if a_ is None:
+                    continue
+                mid_ = (hi_[i] + lo_[i]) / 2
+                bu_, bl_ = mid_ + m_ * a_, mid_ - m_ * a_
+                pl, pu = (fl_ if fl_ is not None else 0.0), (fu_ if fu_ is not None else 0.0)
+                nl = bl_ if (bl_ > pl or (i > 0 and c[i - 1] < pl)) else pl
+                nu = bu_ if (bu_ < pu or (i > 0 and c[i - 1] > pu)) else pu
+                if dirn is None:
+                    dirn = "down"
+                elif line == fu_:
+                    dirn = "up" if c[i] > nu else "down"
+                else:
+                    dirn = "down" if c[i] < nl else "up"
+                fl_, fu_ = nl, nu
+                line = nl if dirn == "up" else nu
+                ma[i], st_up[i] = line, dirn == "up"
         elif p["ma_type"] == "ICHI":                   # cloud: midpoints of high/low ranges, drawn ichi_shift days ahead
             hi_, lo_ = sg["h"].astype(float).tolist(), sg["l"].astype(float).tolist()
 
@@ -982,6 +1027,8 @@ class TrendGateDipStrategy(RegimeStrategy):
                 elif c[i] < cbot[i]:
                     cloud_on = False
                 upd[i] = cloud_on
+            elif p["ma_type"] == "ST":
+                upd[i] = okd[i] and st_up[i]
             else:
                 upd[i] = okd[i] and ((fast[i] > ma[i]) if p["ma_type"] == "XEMA" else c[i] > ma[i])
             se = sum(c[i - p["exit_ma"] + 1:i + 1]) / p["exit_ma"] if i >= p["exit_ma"] - 1 else float("nan")

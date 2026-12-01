@@ -89,7 +89,8 @@ def _norm(h, daily):
 
 
 # ---------------------------------------------------------------- 20 years: prices before an ETF existed
-SYNTH = {"QLD": "QQQ", "USD": "SMH", "ROM": "IYW"}          # ProShares 2x ETF ← its index
+SYNTH = {"QLD": "QQQ", "USD": "SMH", "ROM": "IYW", "TECS": "IYW"}   # leveraged ETF ← its index
+SYNTH_LEV = {"TECS": -3.0}                   # leverage when not 2x (TECS: −3x technology, real from Dec 2008)
 SYNTH_FROM = date(2006, 1, 3)               # with a year of indicator warm-up the backtests start about Oct 2006
 SYNTH_FEE_Y = 0.0095
 TBILL_Y = {2004: 0.014, 2005: 0.031, 2006: 0.047, 2007: 0.044}
@@ -124,7 +125,7 @@ def lever_back(real: pd.DataFrame, idx: pd.DataFrame, lev=2.0, start=SYNTH_FROM)
             o = pc * (1 + lev * (float(u["o"].iloc[i]) / upc - 1))
             h = pc * (1 + lev * (float(u["h"].iloc[i]) / upc - 1))
             lo = pc * (1 + lev * (float(u["l"].iloc[i]) / upc - 1))
-        rows.append((u.index[i], o, max(h, o, c[i]), min(lo, o, c[i]), c[i], 0.0))
+        rows.append((u.index[i], o, max(h, lo, o, c[i]), min(h, lo, o, c[i]), c[i], 0.0))     # an inverse ETF's high is the index's low
     syn = pd.DataFrame(rows, columns=["t", "o", "h", "l", "c", "v"]).set_index("t")
     return pd.concat([syn, real])
 
@@ -149,7 +150,7 @@ def extended(sym, df, raw=False) -> pd.DataFrame:
     """sym's daily bars with the years before it existed filled in (see SYNTH). raw: unadjusted bars (signals)."""
     if sym in SYNTH:
         base = md.load(SYNTH[sym], "1d") if raw else daily_tr(SYNTH[sym])
-        return lever_back(df, base)
+        return lever_back(df, base, SYNTH_LEV.get(sym, 2.0))
     if sym == RF_SYMBOL and not raw:
         return tbill_back(df, daily_tr("QQQ"))
     return df
@@ -380,7 +381,7 @@ def _run_daily(strat, now, cost, delay=0):
             "data_from": str(days[0]), "data_note": f"{sig} daily bars (signal) · {', '.join(syms)} daily total-return prices"
                                                      + (f" · size from {p['vol_symbol']} volatility" if sized and p.get("vol_symbol") else "")
                                                      + ("".join(f" · {s} before {d}: built from {SYNTH.get(s, 'the T-bill rate')}"
-                                                                + (" × 2" if s in SYNTH else "") for s, d in sorted(built.items())))}
+                                                                + (f" × {SYNTH_LEV.get(s, 2.0):g}" if s in SYNTH else "") for s, d in sorted(built.items())))}
 
 
 # ---------------------------------------------------------------- 4H metals strategies

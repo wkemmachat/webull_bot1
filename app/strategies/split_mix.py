@@ -21,9 +21,9 @@ from .. import marketdata as md
 from .base import TYPES, register, switch_dot
 from .regime import RANGE_DAYS, TV, RegimeStrategy, tv_url  # noqa: F401
 
-STATE_COLOR = {"trend": "#26A69A", "dip": "#F5C76B", "volatile": "#8E6BBF", "out": "#4A5263"}
+STATE_COLOR = {"trend": "#26A69A", "dip": "#F5C76B", "volatile": "#8E6BBF", "hedge": "#EF5350", "out": "#4A5263"}
 STATE_TEXT = {"trend": "one or more legs in the trend", "dip": "only dip legs in", "volatile": "out · a leg's trend is up but held back",
-              "out": "no leg in"}
+              "hedge": "bear hedge · no leg in and credit weak", "out": "no leg in"}
 LEG_COLORS = ["#FF9800", "#26A69A", "#5B8DEF", "#E46AA8"]
 
 
@@ -45,6 +45,14 @@ class SplitMixStrategy(RegimeStrategy):
                  'the money (optional, default equal)'},
         {"key": "rebalance_legs", "label": "Rebalance the legs", "kind": "select", "default": "yearly", "options": ["yearly", "daily"],
          "group": "Money", "help": "yearly = the research (back to the set shares on the first day of each year); daily = always the set shares"},
+        {"key": "hedge_symbol", "label": "Bear hedge: inverse ETF (empty = none)", "kind": "symbol", "default": "", "group": "Bear hedge",
+         "help": "After a close where every leg holds none of the ETF and credit is weak, hold this inverse ETF from the next open"},
+        {"key": "hedge_pct", "label": "Bear hedge: share of the money (%)", "kind": "float", "default": 33.3, "min": 1, "max": 100,
+         "group": "Bear hedge"},
+        {"key": "hedge_credit_ma", "label": "Bear hedge: credit weak = LQD ÷ IEF below its SMA (days)", "kind": "int", "default": 100,
+         "min": 10, "max": 400, "group": "Bear hedge", "help": "On dividend-adjusted closes"},
+        {"key": "hedge_trade", "label": "Bear hedge: trade it", "kind": "bool", "default": True, "group": "Bear hedge",
+         "help": "Off = the hedge is shown (checks, chart) but not bought; turn on after a test trade of the inverse ETF"},
         {"key": "cash_buffer_pct", "label": "Cash buffer %", "kind": "float", "default": 1.0, "min": 0, "max": 20, "group": "Money"},
         {"key": "rebalance_band_pct", "label": "Rebalance band %", "kind": "float", "default": 20.0, "min": 1, "max": 50, "group": "Money",
          "help": "Between signals, trade only when a holding drifts this far from its target"},
@@ -124,8 +132,14 @@ class SplitMixStrategy(RegimeStrategy):
                 return g
         return ""
 
+    def hedge_sym(self):
+        return (self.params.get("hedge_symbol") or "").strip().upper()
+
+    def hedge_live(self):
+        return bool(self.hedge_sym()) and bool(self.params.get("hedge_trade", True))
+
     def read_symbols(self):
-        out = [self.params["signal"], self.params["trade"]]
+        out = [self.params["signal"], self.params["trade"]] + ([self.hedge_sym(), "LQD", "IEF"] if self.hedge_sym() else [])
         for lg in self.legs():
             out += lg.history_symbols() if hasattr(lg, "history_symbols") else [lg.params.get("signal")]
         return list(dict.fromkeys(s for s in out if s))
@@ -134,7 +148,8 @@ class SplitMixStrategy(RegimeStrategy):
         out = []
         for lg in self.legs():
             out += lg.data_needs()
-        return list(dict.fromkeys(out + [(self.params["signal"], "1d"), (self.params["trade"], "1d")]))
+        extra = [(x, "1d") for x in ([self.hedge_sym(), "LQD", "IEF"] if self.hedge_sym() else [])]
+        return list(dict.fromkeys(out + [(self.params["signal"], "1d"), (self.params["trade"], "1d")] + extra))
 
     def history_symbols(self):
         return self.read_symbols()
@@ -147,7 +162,7 @@ class SplitMixStrategy(RegimeStrategy):
         out = []
         for lg in self.legs():
             out += lg.trade_symbols()
-        return list(dict.fromkeys(s for s in out if s))
+        return list(dict.fromkeys([s for s in out if s] + ([self.hedge_sym()] if self.hedge_sym() else [])))
 
     def benchmark_symbol(self):
         return self.params["trade"]
@@ -201,6 +216,24 @@ class SplitMixStrategy(RegimeStrategy):
             x = x[~x.index.duplicated(keep="last")]["c"].astype(float).reindex(idx).values
             return np.nan_to_num(np.r_[np.nan, x[1:] / x[:-1] - 1])     # a missing day counts as no change
         rt, rg, rc = rets(trade), rets(gold), rets(cash)
+        hsym = self.hedge_sym()
+        hsig = np.zeros(n, dtype=bool)
+        cr_pct = np.full(n, np.nan)
+        if hsym:                                                # bear hedge: every leg holds none of the ETF and credit is weak
+            from .trend_split import adjusted_closes
+            ab = []
+            for x in ("LQD", "IEF"):
+                d_ = md.daily_closed(x, now)
+                d_ = d_[~d_.index.duplicated(keep="last")]
+                ab.append(pd.Series(adjusted_closes(x, d_), index=d_.index))
+            cix = ab[0].index.intersection(ab[1].index)
+            ratio = ab[0].reindex(cix) / ab[1].reindex(cix)
+            rma = ratio.rolling(int(p.get("hedge_credit_ma") or 100)).mean()
+            cr_pct = ((ratio / rma - 1) * 100).reindex(idx).values
+            hsig = (W <= 0.0005).all(axis=1) & ~np.isnan(cr_pct) & (np.nan_to_num(cr_pct, nan=1.0) < 0)
+        hw = float(p.get("hedge_pct") or 0) / 100 * (1 - self.buffer())
+        H = np.where(hsig & self.hedge_live(), hw, 0.0)
+        rh = rets(hsym) if hsym and self.hedge_live() else np.zeros(n)
         years = np.array([d.year for d in pd.DatetimeIndex(idx).tz_convert("America/New_York")])
         yearly = p["rebalance_legs"] == "yearly"
         wts = self.weights()
@@ -210,16 +243,18 @@ class SplitMixStrategy(RegimeStrategy):
             if i > 0:
                 if years[i] != years[i - 1] or not yearly:
                     v = wts * v.sum()
-                v = v * (1 + W[i - 1] * rt[i] + G[i - 1] * rg[i] + Cs[i - 1] * rc[i])
+                v = v * (1 + W[i - 1] * rt[i] + G[i - 1] * rg[i] + Cs[i - 1] * rc[i] + H[i - 1] * rh[i])   # the hedge: a share of each leg
             mix[i], mg[i], mc[i] = (float((v * X[i]).sum() / v.sum()) for X in (W, G, Cs))
         held, hg, hc = mix.copy(), mg.copy(), mc.copy()
         for i in range(1, n):                                     # change only when a leg's target changes or a year starts
-            if years[i] == years[i - 1] and (W[i] == W[i - 1]).all() and (G[i] == G[i - 1]).all() and (Cs[i] == Cs[i - 1]).all():
+            if years[i] == years[i - 1] and (W[i] == W[i - 1]).all() and (G[i] == G[i - 1]).all() and (Cs[i] == Cs[i - 1]).all() \
+                    and H[i] == H[i - 1]:
                 held[i], hg[i], hc[i] = held[i - 1], hg[i - 1], hc[i - 1]
         state = np.array([""] * n, dtype=object)
         for i in range(n):
             row = list(st[i])
-            state[i] = ("trend" if "trend" in row else "dip") if held[i] > 0.0005 else ("volatile" if "volatile" in row else "out")
+            state[i] = (("trend" if "trend" in row else "dip") if held[i] > 0.0005 else "hedge" if H[i] > 0 else
+                        ("volatile" if "volatile" in row else "out"))
         sig = md.daily_closed(p["signal"], now)
         sig = sig[~sig.index.duplicated(keep="last")].reindex(idx)
         fr = pd.DataFrame(index=idx)
@@ -227,11 +262,12 @@ class SplitMixStrategy(RegimeStrategy):
         for k in range(K):
             fr[f"l{k + 1}_state"], fr[f"l{k + 1}_size"], fr[f"l{k + 1}_w"] = st[:, k], sz[:, k], W[:, k]
         fr["legs_in"] = (W > 0.0005).sum(axis=1)
+        fr["hedge_sig"], fr["hedge_w"], fr["credit_pct"] = hsig, H, cr_pct
         fr["size"] = np.round(held, 4)
         fr["gold_w"], fr["cash_w"] = np.round(hg, 4), np.round(hc, 4)
         fr["weight"] = fr["size"]
         fr["state"] = state
-        self._targets = {pd.Timestamp(d).date(): self._target(fr["size"].iloc[i], fr["gold_w"].iloc[i], fr["cash_w"].iloc[i])
+        self._targets = {pd.Timestamp(d).date(): self._target(fr["size"].iloc[i], fr["gold_w"].iloc[i], fr["cash_w"].iloc[i], H[i])
                          for i, d in enumerate(idx)}
         first = frs[0].reindex(idx)
         fr["sma_long"] = first["sma_long"].values if "sma_long" in first.columns else fr["c"].values
@@ -244,8 +280,10 @@ class SplitMixStrategy(RegimeStrategy):
     def cash_sym(self):
         return self.legs()[0].params.get("cash_symbol") or "" if self.legs() else ""
 
-    def _target(self, w, g, c):
+    def _target(self, w, g, c, h=0.0):
         t = {self.params["trade"]: round(float(w), 4)}
+        if self.hedge_sym() and h:
+            t[self.hedge_sym()] = round(float(h), 4)
         if self.gold_sym():
             t[self.gold_sym()] = round(float(g), 4)
         if self.cash_sym():
@@ -293,6 +331,12 @@ class SplitMixStrategy(RegimeStrategy):
                     reason = ""
                 parts.append(f"{lg.name}: {self.leg_word(a, wa)} → {self.leg_word(z, wz)}" + (f" ({reason})" if reason else ""))
         head = f"{int(fr['legs_in'].iloc[i])} of {len(self.legs())} legs in"
+        if "hedge_w" in fr.columns and abs(fr["hedge_w"].iloc[i] - fr["hedge_w"].iloc[i - 1]) > 1e-9:
+            cp = fr["credit_pct"].iloc[i]
+            parts.append(f"bear hedge on: no leg holds {self.params['trade']} and LQD ÷ IEF is {cp:+.2f}% vs its SMA{self.params['hedge_credit_ma']} "
+                         f"→ {fr['hedge_w'].iloc[i] * 100:.0f}% {self.hedge_sym()}" if fr["hedge_w"].iloc[i] > 0 else
+                         "bear hedge off: " + ("a leg holds " + self.params["trade"] if fr["legs_in"].iloc[i] > 0 else
+                                               f"credit OK again (LQD ÷ IEF {cp:+.2f}% vs its SMA{self.params['hedge_credit_ma']})"))
         return head + (": " + "; ".join(parts) if parts else "")
 
     def evaluate(self, now):
@@ -305,16 +349,21 @@ class SplitMixStrategy(RegimeStrategy):
         last = fr.iloc[-1]
         state, size = last["state"], float(last["size"])
         szv = fr["size"].values
-        legsig = fr[[f"l{k}_w" for k in range(1, len(legs) + 1)]].values
+        hwv = fr["hedge_w"].values
+        legsig = fr[[f"l{k}_w" for k in range(1, len(legs) + 1)] + ["hedge_w"]].values
+        hs = self.hedge_sym()
+
+        def amt(i):
+            return f"{szv[i] * 100:.0f}%" + (f" + {hwv[i] * 100:.0f}% {hs}" if hwv[i] > 0 else "")
         k0 = len(fr) - 1
         while k0 > 0 and (legsig[k0 - 1] == legsig[k0]).all():
             k0 -= 1
         hist, sts = [], fr["state"].values
         for i in range(max(1, len(fr) - 1500), len(fr)):
             if not (legsig[i] == legsig[i - 1]).all():
-                up = szv[i] > szv[i - 1] + 1e-9
-                hist.append({"t": self.close_ts(fr.index[i]), "kind": "BUY" if up else "SELL", "from": f"{szv[i - 1] * 100:.0f}%",
-                             "to": f"{szv[i] * 100:.0f}%", "price": float(fr["c"].iloc[i]), "text": self.why(fr, i)})
+                up = szv[i] > szv[i - 1] + 1e-9 or (abs(szv[i] - szv[i - 1]) <= 1e-9 and hwv[i] > hwv[i - 1])
+                hist.append({"t": self.close_ts(fr.index[i]), "kind": "BUY" if up else "SELL", "from": amt(i - 1),
+                             "to": amt(i), "price": float(fr["c"].iloc[i]), "text": self.why(fr, i)})
         target = self.target_at(pd.Timestamp(fr.index[-1]).date(), state, size)
         checks, tiles = [], []
         for k, lg in enumerate(legs, 1):
@@ -326,6 +375,17 @@ class SplitMixStrategy(RegimeStrategy):
                 checks.append({**c, "k": f"  {k} · {c['k']}"})
             tiles.append({"k": f"leg{k}", "title": f"Leg {k} · {lg.name}", "text": (lg.describe() or {}).get("rule", ""),
                           "hold": f"{self.leg_share(k - 1)} of the money · now {self.leg_word(last[f'l{k}_state'], w)}", "color": LEG_COLORS[(k - 1) % 4]})
+        if hs:
+            on_ = bool(last["hedge_sig"])
+            checks.append({"k": f"Bear hedge · {hs}" + ("" if self.hedge_live() else " (not traded: switched off)"),
+                           "v": (f"{'ON' if on_ else 'off'} · {int(last['legs_in'])} of {len(legs)} legs in · LQD ÷ IEF {last['credit_pct']:+.2f}% "
+                                 f"vs SMA{p['hedge_credit_ma']}" + (f" · {last['hedge_w'] * 100:.0f}% {hs}" if last["hedge_w"] > 0 else
+                                                                    f" · would hold {float(p['hedge_pct']):g}% {hs}" if on_ else "")),
+                           "cls": "warn" if on_ else "",
+                           "h": f"After a close where no leg holds {p['trade']} and LQD ÷ IEF is below its {p['hedge_credit_ma']}-day average: "
+                                f"{float(p['hedge_pct']):g}% of the money in {hs} from the next open, until either ends"})
+            tiles.append({"k": "hedge", "title": f"Bear hedge · {hs}", "text": f"No leg in {p['trade']}, credit weak",
+                          "hold": f"{float(p['hedge_pct']):g}% {hs}" + ("" if self.hedge_live() else " · switched off"), "color": STATE_COLOR["hedge"]})
         checks.append({"k": "Size", "v": f"{size * 100:.0f}% {p['trade']} · {int(last['legs_in'])} of {len(legs)} legs in",
                        "h": "Each leg is an equal part of the money, set back to equal " + ("each January" if p["rebalance_legs"] == "yearly" else "every day")})
         log_rows = []
@@ -333,18 +393,26 @@ class SplitMixStrategy(RegimeStrategy):
             r = fr.iloc[i]
             ch = i > 0 and not (legsig[i] == legsig[i - 1]).all()
             a0, a1 = (szv[i - 1] if i > 0 else szv[i]), szv[i]
-            act = "no trade" if not ch else (f"buy to {a1 * 100:.0f}% {p['trade']} next open" if a1 > a0 else f"sell to {a1 * 100:.0f}% {p['trade']} next open")
+            h0, h1 = (hwv[i - 1] if i > 0 else hwv[i]), hwv[i]
+            act = ("no trade" if not ch else
+                   (f"{'buy' if h1 > h0 else 'sell'} to {h1 * 100:.0f}% {hs} next open" if abs(a1 - a0) <= 1e-9 and abs(h1 - h0) > 1e-9 else
+                    f"buy to {a1 * 100:.0f}% {p['trade']} next open" if a1 > a0 else f"sell to {a1 * 100:.0f}% {p['trade']} next open")
+                   + (f", {h1 * 100:.0f}% {hs}" if abs(a1 - a0) > 1e-9 and abs(h1 - h0) > 1e-9 else ""))
             row = {"date": str(fr.index[i].date()), "close": float(r["c"]), "size": float(r["size"]) * 100, "legs": int(r["legs_in"]),
-                   "state": r["state"], "action": act, "changed": bool(ch), "from": sts[i - 1] if i > 0 else None}
+                   "state": r["state"], "action": act, "changed": bool(ch), "from": sts[i - 1] if i > 0 else None, "hedge": float(r["hedge_w"]) * 100}
             for k in range(1, len(legs) + 1):
                 row[f"l{k}"] = self.leg_word(r[f"l{k}_state"], float(r[f"l{k}_w"]))
             log_rows.append(row)
         log_cols = ([{"k": "close", "label": p["signal"], "fmt": "n2"}]
                     + [{"k": f"l{k}", "label": f"Leg {k}", "fmt": "text"} for k in range(1, len(legs) + 1)]
-                    + [{"k": "legs", "label": "Legs in", "fmt": "n0"}, {"k": "size", "label": "Size %", "fmt": "n0"}])
+                    + [{"k": "legs", "label": "Legs in", "fmt": "n0"}, {"k": "size", "label": "Size %", "fmt": "n0"}]
+                    + ([{"k": "hedge", "label": f"{hs} %", "fmt": "n0"}] if hs else []))
         nin = int(last["legs_in"])
         label = (f"IN · {size * 100:.0f}% {p['trade']} ({nin} of {len(legs)} legs)" if size > 0.0005 else
-                 "OUT · " + self.hold_text(target) + (" (held back)" if state == "volatile" else ""))
+                 f"HEDGE · {last['hedge_w'] * 100:.0f}% {hs}" + (f" + {self.hold_text({k: v for k, v in target.items() if k != hs})}" if len(target) > 1 else "")
+                 if state == "hedge" else
+                 "OUT · " + self.hold_text(target) + (" (held back)" if state == "volatile" else "")
+                 + (f" · hedge signal on ({hs} switched off)" if hs and bool(last["hedge_sig"]) and not self.hedge_live() else ""))
         return {"ok": True, "state": state, "label": label, "target": target,
                 "bar_time": self.close_ts(fr.index[-1]), "signal_time": self.close_ts(fr.index[k0]), "price": float(last["c"]),
                 "checks": checks, "history": hist, "next_check": self.next_check(now),
@@ -361,7 +429,7 @@ class SplitMixStrategy(RegimeStrategy):
             v = fr[col].values.astype(float)
             return [{"time": t[i], "value": round(float(v[i]) * mult, digits)} if not np.isnan(v[i]) else {"time": t[i]} for i in range(len(fr))]
         legs = self.legs()
-        lw = fr[[f"l{k}_w" for k in range(1, len(legs) + 1)]].values
+        lw = fr[[f"l{k}_w" for k in range(1, len(legs) + 1)] + ["hedge_w"]].values
         sz, stv = fr["size"].values, fr["state"].values
         markers = []
         for i in range(1, len(fr)):
@@ -374,7 +442,9 @@ class SplitMixStrategy(RegimeStrategy):
                   "lines": [{"name": lg.name, "color": LEG_COLORS[k % 4], "width": 2, "data": ln(f"l{k + 1}_w", 1, 100)} for k, lg in enumerate(legs)],
                   "hlines": []},
                  {"id": "size", "title": f"Money in {p['trade']} (%)", "height": 80, "step": True,
-                  "lines": [{"name": "Size", "color": self.color, "width": 2, "area": True, "data": ln("size", 1, 100)}], "hlines": []}]
+                  "lines": [{"name": "Size", "color": self.color, "width": 2, "area": True, "data": ln("size", 1, 100)}]
+                  + ([{"name": f"{self.hedge_sym()} (hedge)", "color": STATE_COLOR["hedge"], "width": 2, "data": ln("hedge_w", 1, 100)}]
+                     if self.hedge_sym() else []), "hlines": []}]
         sig = {"id": "signal", "title": f"{p['signal']} · 1D", "subtitle": "Signal — open a leg's own chart in its settings to see its rules",
                "candles": [{"time": t[i], "open": round(float(fr["o"].iloc[i]), 4), "high": round(float(fr["h"].iloc[i]), 4),
                             "low": round(float(fr["l"].iloc[i]), 4), "close": round(float(fr["c"].iloc[i]), 4)} for i in range(len(fr))],
@@ -399,10 +469,15 @@ class SplitMixStrategy(RegimeStrategy):
         rules += [f"The target is the legs' targets weighted by each leg's value, so {p['trade']} moves in steps of about "
                   + (f"{share} of the money" if self.equal() else "each leg's share") + " as legs go in and out.",
                   "The legs are set back to " + ("equal " if self.equal() else f"{share} ") + ("on the first trading day of each year." if p["rebalance_legs"] == "yearly" else "every day."),
+                  *([f"Bear hedge: after a close where no leg holds {p['trade']} and LQD ÷ IEF (dividend-adjusted) is below its "
+                     f"{p['hedge_credit_ma']}-day average, hold {float(p['hedge_pct']):g}% of the money in {self.hedge_sym()} (inverse) from the next "
+                     "open, until a leg buys or credit is OK again." + ("" if self.hedge_live() else " Switched off: shown, not traded.")]
+                    if self.hedge_sym() else []),
                   "Orders start at the next market open, split into lots."]
         return {"rules": rules, "flow": f"{len(legs)} legs on {p['signal']} → {p['trade']} · {self.park_text()}",
                 "tv": " · ".join(f"leg {k}: {(lg.describe() or {}).get('tv', '')}" for k, lg in enumerate(legs, 1)),
-                "rule": f"{each}: " + " | ".join(lg.name for lg in legs) + f" → {p['trade']}, else {self.park_text()}"}
+                "rule": f"{each}: " + " | ".join(lg.name for lg in legs) + f" → {p['trade']}, else {self.park_text()}"
+                        + (f"; bear hedge {float(p['hedge_pct']):g}% {self.hedge_sym()}" if self.hedge_sym() else "")}
 
     def check_table(self, now, rows=12):
         """Each leg's own recompute (where its type has one) plus the mix's size rebuilt from the legs' targets."""
@@ -416,12 +491,27 @@ class SplitMixStrategy(RegimeStrategy):
                     bad = max(bad, float(w or 0))
                 except Exception:
                     bad = max(bad, 1.0)
+        weak = {}
+        if self.hedge_sym():                                   # credit weak the long way: adjusted LQD ÷ IEF vs the plain mean
+            from .trend_split import adjusted_closes
+            A, Bq = (md.daily_closed(x, now) for x in ("LQD", "IEF"))
+            A, Bq = A[~A.index.duplicated(keep="last")], Bq[~Bq.index.duplicated(keep="last")]
+            av, bv = dict(zip(A.index, adjusted_closes("LQD", A))), dict(zip(Bq.index, adjusted_closes("IEF", Bq)))
+            dd = [d for d in A.index if d in bv]
+            rat, cm = [av[d] / bv[d] for d in dd], int(self.params["hedge_credit_ma"])
+            for j, d in enumerate(dd):
+                if j >= cm - 1:
+                    weak[d] = rat[j] < sum(rat[j - cm + 1:j + 1]) / cm
         out = []
         for day in fr.index[-rows:]:
             r = fr.loc[day]
             ws = [float(r[f"l{k}_w"]) for k in range(1, len(self.legs()) + 1)]
             ok = (r["size"] > 0.0005) == (max(ws) > 0.0005) and bad < 1e-6
+            if self.hedge_sym():
+                ok = ok and bool(r["hedge_sig"]) == (max(ws) <= 0.0005 and bool(weak.get(day, False)))
             out.append({"t": int(pd.Timestamp(day).timestamp()), "vals": [round(float(r["c"]), 2)] + [round(w * 100) for w in ws]
-                        + [round(float(r["size"]) * 100), r["state"]], "ok": bool(ok)})
-        cols = ["Close"] + [f"Leg {k} %" for k in range(1, len(self.legs()) + 1)] + ["Mix %", "State"]
+                        + [round(float(r["size"]) * 100)] + ([round(float(r["hedge_w"]) * 100), "on" if r["hedge_sig"] else "off"] if self.hedge_sym() else [])
+                        + [r["state"]], "ok": bool(ok)})
+        cols = (["Close"] + [f"Leg {k} %" for k in range(1, len(self.legs()) + 1)] + ["Mix %"]
+                + ([f"{self.hedge_sym()} %", "Hedge signal"] if self.hedge_sym() else []) + ["State"])
         return cols, out, float(sum(0 if r["ok"] else 1 for r in out)) + bad
