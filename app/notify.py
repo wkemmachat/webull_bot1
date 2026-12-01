@@ -172,7 +172,7 @@ def push(to: str, text: str, token: str | None = None):
         return False, "LINE channel access token or recipient is not set (LINE alerts page)"
     try:
         r = httpx.post(PUSH_URL, timeout=15, headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
-                       json={"to": to.strip(), "messages": [{"type": "text", "text": text[:MAX_LEN]}]})
+                       json={"to": to.strip(), "messages": [{"type": "text", "text": t} for t in bubbles(text)]})
     except Exception as e:
         return False, f"Could not reach LINE: {e}"
     if r.status_code == 200:
@@ -184,6 +184,33 @@ def push(to: str, text: str, token: str | None = None):
     hints = {401: " (check the channel access token)", 400: " (check the user/group ID: it starts with U or C)",
              429: " (monthly message quota reached or too many requests)"}
     return False, f"LINE error {r.status_code}: {msg}{hints.get(r.status_code, '')}"
+
+
+MAX_BUBBLES = 5          # LINE: up to 5 message objects in one request, and the request counts as ONE message per recipient
+
+
+def bubbles(text: str) -> list:
+    """Split a long message into at most 5 bubbles of MAX_LEN at line breaks (one push, one counted message); what does
+    not fit is cut with a pointer to the site."""
+    out, cur = [], ""
+    for line in text.split("\n"):
+        while len(line) > MAX_LEN:                      # a single very long line
+            if cur:
+                out.append(cur)
+                cur = ""
+            out.append(line[:MAX_LEN])
+            line = line[MAX_LEN:]
+        if len(cur) + len(line) + 1 > MAX_LEN:
+            out.append(cur)
+            cur = line
+        else:
+            cur = f"{cur}\n{line}" if cur else line
+    if cur:
+        out.append(cur)
+    if len(out) > MAX_BUBBLES:
+        out = out[:MAX_BUBBLES]
+        out[-1] = out[-1][:MAX_LEN - 40] + "\n… more on the site (Logs)"
+    return out or [""]
 
 
 _transport = {"push": push}
@@ -257,6 +284,15 @@ def _deliver(text: str, scope: str):
 # limit (LINE answered 429) and the rest of the month's alerts, critical ones included, could not be sent. The budget
 # spreads the month's messages over its days and keeps a reserve that only critical alerts may use.
 BUDGET_DEFAULT = 300
+GATHER_DEFAULT = 15     # minutes a routine instant alert waits for others, so a burst goes out as one message
+RELEASE_TO_DIGEST_MIN = 90   # alerts held in quiet hours go into a digest due within this many minutes
+
+
+def gather_min() -> int:
+    try:
+        return max(0, min(120, int(db.get_setting("line_gather_min") or GATHER_DEFAULT)))
+    except ValueError:
+        return GATHER_DEFAULT
 RESERVE = 30            # kept for critical alerts (failed order, Webull disconnected, new sign-in, health problem)
 
 
@@ -373,7 +409,14 @@ def dispatch(now: datetime | None = None):
     items = db.rows("SELECT * FROM line_queue WHERE status IN ('pending','held','failed') AND delivery='instant' "
                     "AND attempts < 6 AND t > ? ORDER BY id", (int(time.time()) - 6 * 3600,))
     send_now = []
+    slots = _digest_slots(local)
+    m_now = local.hour * 60 + local.minute
+    soon = [m for m in (_hm(t) for t in slots) if 0 <= m - m_now <= RELEASE_TO_DIGEST_MIN]
     for it in items:
+        if not quiet and it["status"] == "held" and not it["critical"] and soon:
+            db.run("UPDATE line_queue SET delivery='digest', status='pending', error=? WHERE id=?",
+                   ("Held overnight: in the next digest", it["id"]))
+            continue
         if b["state"] == "full" or (b["state"] == "stop" and not it["critical"]):
             db.run("UPDATE line_queue SET status='skipped', error=? WHERE id=?", (f"Monthly LINE budget ({b['cap']}) – shown on the site", it["id"]))
             continue
@@ -386,6 +429,10 @@ def dispatch(now: datetime | None = None):
                    ("Moved to the digest: monthly LINE budget", it["id"]))
             continue
         send_now.append(it)
+    gather = gather_min() * 60
+    if send_now and gather and not any(it["critical"] for it in send_now) \
+            and int(local.timestamp()) - min(int(it["t"]) for it in send_now) < gather:
+        send_now = []                               # routine alerts wait a little so a burst goes out as one message
     if send_now:
         text = "\n\n".join(it["text"] for it in send_now)
         if len(send_now) > 1:
@@ -450,12 +497,15 @@ def send_digest(label: str = "") -> bool:
     groups: dict = {}
     for it in items:
         groups.setdefault(it["strategy"] if per else "*", []).append(it)
-    ok_all = True
+    # one message (up to 5 bubbles, one counted message); with "per strategy" a section for each strategy
+    parts = [_header("Digest " + label)]
+    only_reports = True
     for sid, its in groups.items():
-        title = _strategy_name(sid) if sid not in ("*", None) else "Bot"
         reports = [i for i in its if i["event"] == "report"]
         other = [i for i in its if i["event"] != "report"]
-        parts = [f"{_header('Digest ' + label)}{' · ' + title if per else ''}"]
+        only_reports = only_reports and not other
+        if per:
+            parts.append(f"\n— {_strategy_name(sid) if sid not in ('*', None) else 'Bot'} —")
         lines, seen = [], {}
         for i in other:                                  # the same message several times (e.g. "Bot started.") once, with a count
             t = i["text"]
@@ -466,13 +516,12 @@ def send_digest(label: str = "") -> bool:
                 lines.append(t)
         parts += [i["text"] for i in reports] + [("• " + t.replace("\n", "\n  ") + (f" (×{seen[t]})" if seen[t] > 1 else ""))
                                                    for t in lines]
-        ok, err = _deliver("\n".join(parts)[:MAX_LEN], "report" if reports and not other else "alert")
-        with db.tx() as c:
-            for i in its:
-                c.execute("UPDATE line_queue SET status=?, sent_at=?, attempts=attempts+1, error=? WHERE id=?",
-                          ("sent" if ok else "failed", int(time.time()) if ok else None, err, i["id"]))
-        ok_all = ok_all and ok
-    return ok_all
+    ok, err = _deliver("\n".join(parts), "report" if only_reports else "alert")
+    with db.tx() as c:
+        for i in items:
+            c.execute("UPDATE line_queue SET status=?, sent_at=?, attempts=attempts+1, error=? WHERE id=?",
+                      ("sent" if ok else "failed", int(time.time()) if ok else None, err, i["id"]))
+    return ok
 
 
 def test_message():
@@ -535,7 +584,7 @@ def settings_public() -> dict:
             "quiet_from": s.get("line_quiet_from"), "quiet_to": s.get("line_quiet_to"), "lang": s.get("line_lang"),
             "detail": s.get("line_detail"), "per_strategy": s.get("line_per_strategy") == "1",
             "weekend_pause": weekend_pause_on(), "auto": s.get("line_auto", "1") == "1",
-            "budget": int(s.get("line_budget") or BUDGET_DEFAULT),
+            "budget": int(s.get("line_budget") or BUDGET_DEFAULT), "gather": gather_min(),
             "events": [{"key": k, "label": v[0], "desc": v[1], "critical": v[3], "mode": event_modes()[k]} for k, v in EVENTS.items()]}
 
 
@@ -566,6 +615,11 @@ def save_settings(d: dict):
         if k in d:
             h, m = (int(x) for x in str(d[k]).split(":"))
             upd[f"line_{k}"] = f"{h:02d}:{m:02d}"
+    if d.get("gather") not in (None, ""):
+        g = int(d["gather"])
+        if not 0 <= g <= 120:
+            raise ValueError("Group alerts for: 0 to 120 minutes")
+        upd["line_gather_min"] = str(g)
     if d.get("budget") not in (None, ""):
         n = int(d["budget"])
         if not 20 <= n <= 100000:

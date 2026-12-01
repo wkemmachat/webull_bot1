@@ -60,6 +60,22 @@ empty or stop still sends its last messages (the move, the final sale, *stopped*
 written to Logs (*LINE alerts turned on automatically*). Critical alerts (a failed lot, Webull disconnected, a health-check
 problem) always come. Turn Automatic off to set every switch by hand.
 
+### How alerts are grouped (1 Dec 2026)
+
+LINE counts **one message per push and per recipient, whatever its length**: one push can carry up to 5 bubbles. The bot uses
+that to group as much as it can:
+
+- **Routine instant alerts wait up to 15 minutes** (LINE alerts → *Group routine alerts for*), so a burst goes out as one
+  message: for example the plans of many strategies finishing at the US open. Critical alerts go at once and take whatever is
+  waiting along.
+- **Alerts held in quiet hours go into the next digest** when one is due within 90 minutes (the 08:00 digest), instead of a
+  message of their own at the end of the quiet hours.
+- **Each digest is one message**, also with *one digest per strategy* on: each strategy is a section of the same message.
+- **A long message is split into up to 5 bubbles of the same push** (about 24,000 characters) instead of being cut.
+
+A usual month: 2 digests on weekdays and 1 on Saturday morning (about 50) plus 2–4 grouped alert messages a day (about
+60–120): roughly 110–170 of the 300. The monthly budget above stays as the safety net.
+
 ## Pool alerts
 
 With the strategy pool on: *Pool: good time to add extra money*, *Pool: monthly add reminder* and *Pool: real behind its

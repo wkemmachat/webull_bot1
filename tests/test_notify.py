@@ -10,7 +10,7 @@ from app import db, notify
 def line(clean):
     sent = []
     notify.set_transport(lambda to, text: (sent.append((to, text)), (True, None))[1])
-    db.set_settings({"line_token": "tok", "line_recipients": [{"id": "Uabc", "name": "me", "enabled": True, "scope": "all"}],
+    db.set_settings({"line_token": "tok", "line_gather_min": "0", "line_recipients": [{"id": "Uabc", "name": "me", "enabled": True, "scope": "all"}],
                      "line_quiet": "1", "line_quiet_from": "00:30", "line_quiet_to": "07:00",
                      "line_digest_times": ["08:00", "21:00"]})
     db.run("DELETE FROM line_queue")
@@ -34,8 +34,10 @@ def test_quiet_hours_hold_but_critical_goes(line):
     notify.send("lot_failed", "BUY 10 UGL failed")
     notify.dispatch(at(3))
     assert len(line) == 1 and "failed" in line[0][1] and "SELL" not in line[0][1]
-    notify.dispatch(at(7, 1))
-    assert len(line) == 2 and "Gold SELL" in line[1][1]
+    notify.dispatch(at(7, 1))                     # held overnight: into the 08:00 digest, not a message of its own (1 Dec 2026)
+    assert len(line) == 1
+    notify.dispatch(at(8, 0))
+    assert len(line) == 2 and "Gold SELL" in line[1][1] and "Digest" in line[1][1]
 
 
 def test_digest_at_its_time(line):
@@ -114,3 +116,52 @@ def test_reports_only_recipient(line):
 def test_bad_recipient_id_is_refused(clean):
     with pytest.raises(ValueError):
         notify.save_settings({"recipients": [{"id": "not-an-id", "name": "x"}]})
+
+
+def test_routine_alerts_wait_and_go_out_together(line):
+    """1 Dec 2026: routine alerts wait up to 15 minutes, so a burst (many plans finishing at the open) is one message."""
+    import time as _t
+    db.set_settings({"line_gather_min": "15"})
+    base = int(_t.time())
+    for k, txt in enumerate(["QLD plan finished", "USD plan finished", "ROM plan finished"]):
+        notify.send("plan_done", txt)
+        db.run("UPDATE line_queue SET t=? WHERE text=?", (base - 600 + k * 60, txt))
+    notify.dispatch(datetime.fromtimestamp(base, notify.TZ).replace(hour=14))
+    assert not line                                                  # oldest 10 minutes: still gathering
+    notify.dispatch(datetime.fromtimestamp(base + 301, notify.TZ).replace(hour=14))
+    assert len(line) == 1 and all(x in line[0][1] for x in ("QLD", "USD", "ROM")) and "3 alerts" in line[0][1]
+
+
+def test_a_critical_alert_takes_the_waiting_ones_along(line):
+    import time as _t
+    db.set_settings({"line_gather_min": "15"})
+    notify.send("plan_done", "QLD plan finished")
+    notify.send("broker", "Webull token expires in 2 days")
+    notify.dispatch(datetime.fromtimestamp(int(_t.time()), notify.TZ).replace(hour=14))
+    assert len(line) == 1 and "QLD" in line[0][1] and "Webull" in line[0][1]
+
+
+def test_per_strategy_digest_is_one_message_with_sections(line):
+    db.set_settings({"line_per_strategy": "1", "line_events": {"report": "digest"}})
+    for sid in ("qld_split_2c", "usd_trend_split", "rom_split_2c"):
+        notify.send("report", f"report of {sid}", strategy=sid)
+    notify.dispatch(at(8, 0))
+    assert len(line) == 1 and line[0][1].count("— ") == 3
+
+
+def test_long_messages_become_bubbles_of_one_push():
+    long = "\n".join(f"line {i} " + "x" * 90 for i in range(200))    # about 20,000 characters
+    b = notify.bubbles(long)
+    assert 2 <= len(b) <= notify.MAX_BUBBLES and all(len(x) <= notify.MAX_LEN for x in b)
+    assert "\n".join(b) == long
+    huge = "\n".join("y" * 100 for _ in range(400))                 # about 40,000: cut after 5 bubbles
+    hb = notify.bubbles(huge)
+    assert len(hb) == notify.MAX_BUBBLES and hb[-1].endswith("more on the site (Logs)")
+
+
+def test_gather_setting(line):
+    notify.save_settings({"gather": 20})
+    assert notify.gather_min() == 20 and notify.settings_public()["gather"] == 20
+    import pytest
+    with pytest.raises(ValueError):
+        notify.save_settings({"gather": 500})

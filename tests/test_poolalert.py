@@ -19,7 +19,7 @@ def _on(members):
 def line(clean):
     sent = []
     notify.set_transport(lambda to, text: (sent.append((to, text)), (True, None))[1])
-    db.set_settings({"line_token": "tok", "line_recipients": [{"id": "Uabc", "name": "me", "enabled": True, "scope": "all"}],
+    db.set_settings({"line_token": "tok", "line_gather_min": "0", "line_recipients": [{"id": "Uabc", "name": "me", "enabled": True, "scope": "all"}],
                      "line_quiet": "0", "line_digest_times": ["08:00", "21:00"], "line_budget": "300"})
     db.run("DELETE FROM line_queue")
     for k in ("line_count", "line_quota", "line_digest_done"):

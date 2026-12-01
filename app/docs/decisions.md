@@ -1,6 +1,11 @@
 <!--{"title": "Design decisions", "group": "Help"}-->
 # Design decisions (October 2026)
 
+- **LINE: grouped to stay under 300 a month** (1 Dec 2026, your request): routine instant alerts wait up to 15 minutes and go
+  out together (critical ones at once, taking the waiting ones along); alerts held in quiet hours go into the 08:00 digest;
+  per-strategy digests are one message with sections; long messages are up to 5 bubbles of one push. LINE counts a push as one
+  message per recipient whatever the number of bubbles (LINE Developers, "How message counts are calculated", 28 May 2026).
+  The monthly budget (300, 30 kept for critical alerts) stays as the safety net ([LINE alerts](#/docs/line)).
 - **BRZU S1+ added** (1 Dec 2026, BRZU research round 2, kept after round 3, your request): new type `rs_dip`
   ([page](#/docs/strategy-brzu-s1p)). Holds up to 75% BRZU (60% ÷ volatility, 25% steps) while EWZ/SPY is above its 50-day
   average but less than 14% above it and EWZ's MACD is up; 75% on EWZ RSI2 < 10 dips after a 5% 3-day fall with SPY above its
