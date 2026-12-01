@@ -399,6 +399,7 @@
       if (tab === 'params') {
         let color = c.color;
         U.on(el, '[data-col]', 'click', (e, b) => { color = b.dataset.col; el.querySelectorAll('[data-col]').forEach((x) => (x.style.outline = x === b ? '2px solid var(--text)' : 'none')); });
+        U.on(el, 'button.sw[id^="p-"]', 'click', (e, b) => { b.classList.toggle('on'); b.setAttribute('aria-checked', String(b.classList.contains('on'))); });   // on/off settings (saved with Save parameters)
         el.querySelector('#savep').onclick = (e) => U.busy(e.target, async () => {
           await U.api('/api/strategies/' + sid, { method: 'PATCH', body: { name: el.querySelector('#nm').value, color, params: readParams(el, d.type) } });
           U.toast('Parameters saved'); V.strategy(el, params);
