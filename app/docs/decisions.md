@@ -1,6 +1,12 @@
 <!--{"title": "Design decisions", "group": "Help"}-->
 # Design decisions (October 2026)
 
+- **BRZU S1+ added** (1 Dec 2026, BRZU research round 2, kept after round 3, your request): new type `rs_dip`
+  ([page](#/docs/strategy-brzu-s1p)). Holds up to 75% BRZU (60% ÷ volatility, 25% steps) while EWZ/SPY is above its 50-day
+  average but less than 14% above it and EWZ's MACD is up; 75% on EWZ RSI2 < 10 dips after a 5% 3-day fall with SPY above its
+  200-day average, until RSI2 > 70 (10 days at most); flat over Brazil's election weekends. Bot backtest: 10 years 19.1% /
+  −34.6%, 2002–16 31.6% / −44.8%. The research's warning: on 23 other countries the same rules made a median 2.4% a year.
+  Added with no money; T-bill parking left out (cash, as everywhere in the bot).
 - **INDL S1++ added** (1 Dec 2026, INDL research round 3, your request: the most profitable rule): new type `india_gate`
   ([page](#/docs/strategy-indl-s1pp)). Holds INDL while INDA/EEM is above its 100-day average and up over the month (2 of
   15/21/30 days) and the Nifty 50 in dollars is in a Supertrend (20, 2) uptrend at India's close, or for one day after SPY

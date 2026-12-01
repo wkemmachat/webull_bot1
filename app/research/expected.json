@@ -684,6 +684,25 @@
     "maxdd": -16.9,
     "bench": "10 years +524.9% in total; Aug 2008 – Nov 2026 13.4% a year / −41.4%; 2008–16 +59.8% / −41.4%; every order a day late 10 years +119.1% / −24.2%; S2++ (half size) 8.7% a year / −21.5% since 2008; INDL held 10 years +84% / −77.9%"
    }
+  },
+  "brzu_s1p": {
+   "doc": "strategy-brzu-s1p",
+   "reviewed": "2026-12-01",
+   "history": "short",
+   "expect": {
+    "cagr": 19.1,
+    "maxdd": -44.8,
+    "basis": "planning figure (10 years, worst fall since 2002; modelled before Apr 2020)",
+    "period": "Nov 2016 – Nov 2026",
+    "note": "The bot's own 10-year backtest (BRZU modelled as 2 × EWZ minus 3.2% a year before it became a 2x fund in Apr 2020, real fee) made 19.1% a year; its worst fall was −34.6% over 10 years and −44.8% since 2002, which is used here. The research warns that the same rules on 23 other countries' 2x ETFs made a median of only 2.4% a year: plan with a big haircut."
+   },
+   "research": {
+    "source": "BRZU (2x Brazil): research round 2, 30 Nov 2026 · S1+ (kept after round 3)",
+    "period": "Nov 2016 – Nov 2026",
+    "cagr": 20.7,
+    "maxdd": -34.5,
+    "bench": "No T-bills 20.1% / −34.5%; 2002–16 33.2% / −44.8%; fee 0.25% 16.3%; every order a day late 13.5% / −43.4%; 23 other countries (same rules) median 2.4% / −55%; BRZU held −6.5% / −87.2%"
+   }
   }
  },
  "log": [
@@ -775,6 +794,7 @@
   "2026-11-30 chau_s4: S4 → S5 (round 5, vol-sized trend half): 15.6% / −19.7% (was 14.5% / −24.4%)",
   "2026-11-30 cweb_trend_crash: Pick 4+ → Pick 5 (round 5): 45.5% / −19.7% (was 40.8% / −24.7%)",
   "2026-12-01 ram_mom_calm: A → A2 (round 3, dips only in an uptrend): 34.2% / −65.9% (was 34.9% / −71.1%)",
-  "2026-12-01 indl_s1pp: added (INDL round 3, S1++): planning 11.5% / −44.0% since 2008"
+  "2026-12-01 indl_s1pp: added (INDL round 3, S1++): planning 11.5% / −44.0% since 2008",
+  "2026-12-01 brzu_s1p: added (BRZU round 2, S1+): planning 19.1% / −44.8%"
  ]
 }

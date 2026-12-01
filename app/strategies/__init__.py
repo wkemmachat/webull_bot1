@@ -211,6 +211,13 @@ DEFAULTS = [
      {"trade": "INDL", "gate_ma": 100, "vote_days": "15,21,30", "vote_need": 2, "gate_split": "2012-09-04", "st_atr": 20, "st_mult": 2.0,
       "dip_pct": 1.5, "cap_vol_pct": 55.0, "vol_days": 20, "size_band_pct": 10.0, "model_cost_pct": 1.6, "cash_buffer_pct": 1.0,
       "rebalance_band_pct": 20.0}, {}),
+    # 1 Dec 2026 BRZU research round 2, S1+ (kept after round 3): EWZ/SPY above its 50-day average (< 14% above it) and EWZ MACD up
+    # → up to 75% BRZU by volatility (60% ÷ vol, 25% steps); EWZ RSI2 < 10 after a 5% 3-day drop with SPY > SMA200 → 75% until
+    # RSI2 > 70 (10 days at most); flat over Brazil's election weekends. Added with no money.
+    ("brzu_s1p", "rs_dip", "BRZU · Brazil vs US strength + dips, election-safe (S1+)", "#2B8A3E",
+     {"trade": "BRZU", "signal": "EWZ", "bench": "SPY", "rs_ma": 50, "ext_cap_pct": 14.0, "trend_max_pct": 75.0, "vt_pct": 60.0,
+      "size_step_pct": 25.0, "dip_rsi": 10.0, "dip_drop_pct": 5.0, "dip_pct": 75.0, "exit_rsi": 70.0, "max_days": 10, "election_flat": True,
+      "model_cost_pct": 3.2, "cash_buffer_pct": 1.0, "rebalance_band_pct": 20.0}, {}),
 ]
 # Earlier defaults: a strategy still on exactly these settings is moved to the new ones once (lower-cost versions, 26 Oct 2026:
 # IBS-dip T-bill half as cash + QLD IBS < 0.15; metals flat in cash instead of SGOV).
@@ -270,7 +277,7 @@ UPGRADE_NAMES = {"aibu_s2ppp_2026_11": "AIBU · Breakout + calm + fast stop + di
 # Added with LINE alerts off: they hold no money until you move some to them (turn LINE on in the strategy when you do).
 QUIET_DEFAULTS = {"usd_smh_ibs", "rom_vol_ibs", "gold_trend_calm", "silver_gold_ok", "silver_lead_1x", "ddm_calm_guard",
                   "sso_calm_guard", "rxl_calm_guard", "usd_trend_split", "qld_split_2c",
-                  "rom_split_2c", "sso_macd_calm", "rxl_ichi_calm", "cweb_trend_crash", "qpux_safe", "ram_mom_calm", "uwm_a3_r3", "tsxu_2plus", "chau_s4", "magx_s1p_s2pp", "bib_blend_v", "aibu_s2pp", "uraa_s1pp", "indl_s1pp"}
+                  "rom_split_2c", "sso_macd_calm", "rxl_ichi_calm", "cweb_trend_crash", "qpux_safe", "ram_mom_calm", "uwm_a3_r3", "tsxu_2plus", "chau_s4", "magx_s1p_s2pp", "bib_blend_v", "aibu_s2pp", "uraa_s1pp", "indl_s1pp", "brzu_s1p"}
 PALETTE = ["#3DC9C0", "#E8875A", "#E46AA8", "#9BCB4E", "#F2C14E", "#5B8DEF", "#B084F5"]
 
 

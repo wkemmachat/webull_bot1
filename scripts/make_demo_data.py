@@ -114,6 +114,9 @@ def main(out: Path, days: int, now=None):
     for name, df in {"INDA": inda, "EPI": daily(49, nd, 42, 0.0004, 0.012, now), "INDL": lever(inda, 2, 45), "EEM": daily(50, nd, 45, 0.0001, 0.011, now),
                      "^NSEI": daily(51, nd, 22000, 0.0004, 0.01, now), "INR=X": daily(52, nd, 83, 0.0001, 0.003, now)}.items():
         df.to_csv(out / f"{name}_1d.csv", index=False)
+    ewz = daily(53, nd, 30, 0.0003, 0.018, now)                     # Brazil (EWZ, BRZU 2x)
+    for name, df in {"EWZ": ewz, "BRZU": lever(ewz, 2, 40)}.items():
+        df.to_csv(out / f"{name}_1d.csv", index=False)
     return out
 
 
