@@ -20,7 +20,7 @@ import pytest  # noqa: E402
 
 # Wednesday 21 Oct 2026, 15:00 UTC = 11:00 New York (market open), 22:00 Bangkok
 NOW = datetime(2026, 10, 21, 15, 0, tzinfo=timezone.utc)
-PAPER_START = 400000                                            # tests: paper account start (the app default is 250,000)
+PAPER_START = 500000                                            # tests: paper account start (the app default is 250,000)
 
 import make_demo_data  # noqa: E402
 

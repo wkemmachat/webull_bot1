@@ -703,6 +703,44 @@
     "maxdd": -34.5,
     "bench": "No T-bills 20.1% / −34.5%; 2002–16 33.2% / −44.8%; fee 0.25% 16.3%; every order a day late 13.5% / −43.4%; 23 other countries (same rules) median 2.4% / −55%; BRZU held −6.5% / −87.2%"
    }
+  },
+  "usd_s1s": {
+   "doc": "strategy-usd-s1s",
+   "reviewed": "2026-12-01",
+   "history": "short",
+   "expect": {
+    "cagr": 55.7,
+    "maxdd": -64.4,
+    "basis": "planning figure (whole history since Dec 2002; USD and SSG modelled before Feb 2007)",
+    "period": "Dec 2002 – Nov 2026",
+    "note": "The bot's own backtest made 114.3% a year with a −35.4% fall over 10 years, but only 55.7% a year with a −64.4% fall since Dec 2002 (USD = 2 × SMH and SSG = −2 × SMH before Feb 2007, less 3% a year, real fee). The research says to plan on the long history: every USD rule lost money in 2003–2006. Every order a day late: 9.4% a year over 10 years."
+   },
+   "research": {
+    "source": "USD research round 2, 1 Dec 2026 · Strategy 1S (profit pick)",
+    "period": "Dec 2002 – Nov 2026",
+    "cagr": 54.5,
+    "maxdd": -65.9,
+    "bench": "10Y 114.9% / −35.3%; 2007–16 38.8% / −42.1%; 2003–06 −11.8% / −62.2%; fee 0.25% 99.5%; every order a day late 8.2%; Strategy 1 (no short) 45.7% / −66.7%; USD held 20.7% / −93.3%"
+   }
+  },
+  "usd_s1plus": {
+   "doc": "strategy-usd-s1p",
+   "reviewed": "2026-12-01",
+   "history": "short",
+   "expect": {
+    "cagr": 47.3,
+    "maxdd": -58.0,
+    "basis": "planning figure (whole history since Dec 2002; USD modelled before Feb 2007)",
+    "period": "Dec 2002 – Nov 2026",
+    "note": "The bot's own backtest made 94.9% a year with a −39.8% fall over 10 years, and 47.3% a year with a −58.0% fall since Dec 2002 (USD = 2 × SMH less 3% a year before Feb 2007, real fee). Planned on the long history, as the research advises."
+   },
+   "research": {
+    "source": "USD research round 2, 1 Dec 2026 · Strategy 1+ (sturdier pick)",
+    "period": "Dec 2002 – Nov 2026",
+    "cagr": 46.6,
+    "maxdd": -58.1,
+    "bench": "10Y 94.8% / −39.8%; 2007–16 29.9% / −40.4%; 2003–06 −2.8% / −55.5%; Strategy 1 45.7% / −66.7%; USD held 20.7% / −93.3%"
+   }
   }
  },
  "log": [
@@ -795,6 +833,8 @@
   "2026-11-30 cweb_trend_crash: Pick 4+ → Pick 5 (round 5): 45.5% / −19.7% (was 40.8% / −24.7%)",
   "2026-12-01 ram_mom_calm: A → A2 (round 3, dips only in an uptrend): 34.2% / −65.9% (was 34.9% / −71.1%)",
   "2026-12-01 indl_s1pp: added (INDL round 3, S1++): planning 11.5% / −44.0% since 2008",
-  "2026-12-01 brzu_s1p: added (BRZU round 2, S1+): planning 19.1% / −44.8%"
+  "2026-12-01 brzu_s1p: added (BRZU round 2, S1+): planning 19.1% / −44.8%",
+  "2026-12-01 usd_s1s: added (USD round 2, Strategy 1S): planning 55.7% / −64.4%",
+  "2026-12-01 usd_s1plus: added (USD round 2, Strategy 1+): planning 47.3% / −58.0%"
  ]
 }

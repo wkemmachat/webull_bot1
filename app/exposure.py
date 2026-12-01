@@ -17,6 +17,7 @@ KNOWN = {
     "QQQ": ("nasdaq", 1), "QQQM": ("nasdaq", 1), "QLD": ("nasdaq", 2), "TQQQ": ("nasdaq", 3),
     "IYW": ("tech", 1), "XLK": ("tech", 1), "VGT": ("tech", 1), "ROM": ("tech", 2), "AIBU": ("tech", 2), "FDN": ("tech", 1), "TECL": ("tech", 3),
     "SMH": ("semis", 1), "SOXX": ("semis", 1), "USD": ("semis", 2), "TSXU": ("semis", 2), "SOXL": ("semis", 3),
+    "SSG": ("semis", -2), "SOXS": ("semis", -3),
     "DIA": ("dow", 1), "DDM": ("dow", 2), "UDOW": ("dow", 3),
     "SPY": ("sp500", 1), "VOO": ("sp500", 1), "SSO": ("sp500", 2), "UPRO": ("sp500", 3),
     "XLV": ("health", 1), "VHT": ("health", 1), "RXL": ("health", 2), "CURE": ("health", 3),
@@ -132,7 +133,7 @@ def of_cards(cards) -> dict:
     tech = [r for r in rows if r["us_tech"]]
     tv = sum(r["value"] for r in tech)
     tl = sum(sum(s["value"] * s["lev"] for s in r["symbols"]) for r in tech)
-    lev2 = sum(s["value"] for r in tech for s in r["symbols"] if s["lev"] >= 2)
+    lev2 = sum(s["value"] for r in tech for s in r["symbols"] if abs(s["lev"]) >= 2)
     return {"total": round(total, 2), "rows": rows,
             "us_tech": {"value": round(tv, 2), "pct": (tv / total) if total > 0.5 else None,
                         "acts_like": (tl / total) if total > 0.5 else None,

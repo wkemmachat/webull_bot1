@@ -1,6 +1,13 @@
 <!--{"title": "Design decisions", "group": "Help"}-->
 # Design decisions (October 2026)
 
+- **USD Strategy 1S and Strategy 1+ added** (1 Dec 2026, USD research round 2, your request: both, beside the USD strategies
+  already there, no money): the `trend_credit_dip` type (TSXU 2+) gained an SMA option, dips split by trend (SMH IBS < 0.30
+  below the trend, USD IBS < 0.15 when the trend is up but jumpy), a half hold when only credit is weak, and an optional short
+  leg (a second, inverse ETF). 1S ([page](#/docs/strategy-usd-s1s)) holds 50% SSG (−2x semis) when nothing else is held, SMH
+  is below its SMA200 and credit is weak; 1+ ([page](#/docs/strategy-usd-s1p)) holds 50% USD when the trend is up and calm but
+  credit is weak. Bot backtest, 10 years / since Dec 2002: 1S 114.3% / −35.4% and 55.7% / −64.4%; 1+ 94.9% / −39.8% and
+  47.3% / −58.0%. TSXU 2+ keeps its settings and results. SSG is thin and not yet checked on Webull Thailand.
 - **LINE: grouped to stay under 300 a month** (1 Dec 2026, your request): routine instant alerts wait up to 15 minutes and go
   out together (critical ones at once, taking the waiting ones along); alerts held in quiet hours go into the 08:00 digest;
   per-strategy digests are one message with sections; long messages are up to 5 bubbles of one push. LINE counts a push as one

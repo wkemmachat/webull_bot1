@@ -218,6 +218,20 @@ DEFAULTS = [
      {"trade": "BRZU", "signal": "EWZ", "bench": "SPY", "rs_ma": 50, "ext_cap_pct": 14.0, "trend_max_pct": 75.0, "vt_pct": 60.0,
       "size_step_pct": 25.0, "dip_rsi": 10.0, "dip_drop_pct": 5.0, "dip_pct": 75.0, "exit_rsi": 70.0, "max_days": 10, "election_flat": True,
       "model_cost_pct": 3.2, "cash_buffer_pct": 1.0, "rebalance_band_pct": 20.0}, {}),
+    # 1 Dec 2026 USD research round 2: Strategy 1S (profit) and Strategy 1+ (sturdier). Strategy 1 = SMH > SMA125 + calm (80th
+    # percentile of 504 days) + credit (LQD/IEF > SMA100) → 100% USD; SMH IBS < 0.30 dips below the trend, USD IBS < 0.15 dips
+    # when the trend is up but jumpy, dips at 50% in a storm (99th percentile of 252 days). 1S adds 50% SSG (−2x semis) in a semis
+    # bear with weak credit; 1+ holds 50% USD when only credit is weak. Added with no money, beside the USD strategies already there.
+    ("usd_s1s", "trend_credit_dip", "USD · Trend + calm + credit + dips, bear short leg (Strategy 1S)", "#1864AB",
+     {"trade": "USD", "signal": "SMH", "ma_type": "SMA", "ema_days": 125, "band_pct": 0.0, "vol_days": 20, "vol_lookback": 504, "calm_q": 80.0,
+      "credit_ma": 100, "dip_ibs_max": 0.30, "dip_size_pct": 100.0, "storm_q": 99.0, "storm_lookback": 252, "storm_size_pct": 50.0,
+      "dip_scope": "split", "jumpy_ibs_max": 0.15, "credit_weak_pct": 0.0, "short_symbol": "SSG", "short_pct": 50.0, "short_ma": 200,
+      "short_lev": -2.0, "model_basket": "SMH:100", "model_cost_pct": 3.0, "cash_buffer_pct": 1.0, "rebalance_band_pct": 20.0}, {}),
+    ("usd_s1plus", "trend_credit_dip", "USD · Trend + calm + credit + dips, half when credit weak (Strategy 1+)", "#4DABF7",
+     {"trade": "USD", "signal": "SMH", "ma_type": "SMA", "ema_days": 125, "band_pct": 0.0, "vol_days": 20, "vol_lookback": 504, "calm_q": 80.0,
+      "credit_ma": 100, "dip_ibs_max": 0.30, "dip_size_pct": 100.0, "storm_q": 99.0, "storm_lookback": 252, "storm_size_pct": 50.0,
+      "dip_scope": "split", "jumpy_ibs_max": 0.15, "credit_weak_pct": 50.0, "short_symbol": "", "short_pct": 50.0, "short_ma": 200,
+      "short_lev": -2.0, "model_basket": "SMH:100", "model_cost_pct": 3.0, "cash_buffer_pct": 1.0, "rebalance_band_pct": 20.0}, {}),
 ]
 # Earlier defaults: a strategy still on exactly these settings is moved to the new ones once (lower-cost versions, 26 Oct 2026:
 # IBS-dip T-bill half as cash + QLD IBS < 0.15; metals flat in cash instead of SGOV).
@@ -277,7 +291,7 @@ UPGRADE_NAMES = {"aibu_s2ppp_2026_11": "AIBU · Breakout + calm + fast stop + di
 # Added with LINE alerts off: they hold no money until you move some to them (turn LINE on in the strategy when you do).
 QUIET_DEFAULTS = {"usd_smh_ibs", "rom_vol_ibs", "gold_trend_calm", "silver_gold_ok", "silver_lead_1x", "ddm_calm_guard",
                   "sso_calm_guard", "rxl_calm_guard", "usd_trend_split", "qld_split_2c",
-                  "rom_split_2c", "sso_macd_calm", "rxl_ichi_calm", "cweb_trend_crash", "qpux_safe", "ram_mom_calm", "uwm_a3_r3", "tsxu_2plus", "chau_s4", "magx_s1p_s2pp", "bib_blend_v", "aibu_s2pp", "uraa_s1pp", "indl_s1pp", "brzu_s1p"}
+                  "rom_split_2c", "sso_macd_calm", "rxl_ichi_calm", "cweb_trend_crash", "qpux_safe", "ram_mom_calm", "uwm_a3_r3", "tsxu_2plus", "chau_s4", "magx_s1p_s2pp", "bib_blend_v", "aibu_s2pp", "uraa_s1pp", "indl_s1pp", "brzu_s1p", "usd_s1s", "usd_s1plus"}
 PALETTE = ["#3DC9C0", "#E8875A", "#E46AA8", "#9BCB4E", "#F2C14E", "#5B8DEF", "#B084F5"]
 
 
