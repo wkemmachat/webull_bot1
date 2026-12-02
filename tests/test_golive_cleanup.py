@@ -70,3 +70,19 @@ def test_refused_single_stock_test_trades_are_explained(clean):
         assert it["status"] == "ok" and "50M THB" in it["detail"]
     finally:
         X.unblock_symbols("live")
+
+
+def test_refused_etf_no_strategy_trades_is_not_a_problem(clean, clock):
+    """1 Dec 2026: Webull refused TECS (−3x); ROM's hedge moved to QID, but the refusal stayed red on the Dashboard."""
+    from app import health
+    X.block_symbol("paper", "TECS", "OPENAPI_LEVER_REVERSE_ETF_LIMIT", "only -2x, -1x and 2x allowed")
+    db.add_event("error", "testtrade", "Test trade TECS failed", "refused", mode="paper")
+    try:
+        it = next(i for i in health.run(send=False)["items"] if i["id"] == "refused_paper")
+        assert it["status"] == "ok" and "no longer traded" in it["detail"] and "TECS" in it["detail"]
+        assert _item(golive.report("paper"), "errors")["status"] == "ok"
+        X.block_symbol("paper", "QID", "OPENAPI_LEVER_REVERSE_ETF_LIMIT", "refused")          # one still traded stays an error
+        it = next(i for i in health.run(send=False)["items"] if i["id"] == "refused_paper")
+        assert it["status"] == "error" and "QID" in it["detail"]
+    finally:
+        X.unblock_symbols("paper")

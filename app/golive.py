@@ -74,7 +74,14 @@ def _explained(mode, e) -> str | None:
     """Errors that already have their answer: Webull's single-stock 2x ETF rule (the bot holds the stocks instead), and a
     failed Test trade of an ETF that passed a later Test trade."""
     from . import execution
+    from . import strategies as S
     title = e["title"] or ""
+    used = {x for st_ in S.all_instances() for x in st_.trade_symbols()}
+    words = title.split()
+    sym0 = (words[2] if title.startswith("Webull refuses ") and len(words) > 2 else
+            words[2] if title.startswith("Test trade ") and title.endswith(" failed") and len(words) > 3 else "")
+    if sym0 and sym0 not in used and sym0 not in execution.single_stock_etfs():
+        return f"{sym0} is no longer traded by any strategy"
     if title.startswith("Webull refuses "):
         sym = title.split()[2] if len(title.split()) > 2 else ""
         if sym in execution.single_stock_etfs() and execution.single_stock_refused(mode):

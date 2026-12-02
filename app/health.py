@@ -279,9 +279,15 @@ def run(now=None, send=True):
         allb = execution.blocked_symbols(mode)
         # Webull's 50M THB single-stock 2x rule is an account rule the bot already works around (C2-7 2x holds the stocks)
         rule = sorted(k for k, v in allb.items() if v.get("code") == brokers.SINGLE_STOCK_LEV_CODE)
-        blk = {k: v for k, v in allb.items() if k not in rule}
+        used = {x for st_ in S.all_instances() for x in st_.trade_symbols()}
+        gone = sorted(k for k in allb if k not in rule and k not in used)     # refused, but no strategy trades it any more
+        blk = {k: v for k, v in allb.items() if k not in rule and k in used}
+        if gone:
+            note_gone = f" Refused but no longer traded by any strategy: {', '.join(gone)}."
+        else:
+            note_gone = ""
         note = (f" Single-stock 2x ETFs ({len(rule)}) are refused by Webull's 50M THB rule; the bot holds the stocks instead."
-                if rule else "")
+                if rule else "") + note_gone
         # Webull test (the shared test accounts refuse leveraged ETFs for everyone): a warning, not a daily "problem" alert
         _item(items, f"refused_{mode}", label, f"{label}: Webull accepts every traded symbol",
               ("warn" if mode == "test" else "error") if blk else "ok",
