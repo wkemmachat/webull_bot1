@@ -308,9 +308,13 @@ def run(now=None, send=True):
               "; ".join(f"{r['strategy']} ${r['cash']:,.2f}" for r in neg) if neg else "All strategies have cash ≥ 0 and long positions only.")
         since = int(time.time()) - 86400
         rej = db.rows("SELECT symbol, side, error FROM orders WHERE mode=? AND status='failed' AND updated_at>=?", (mode, since))
+        # a part-share order Webull does not take for that ETF: the bot already bought whole shares instead (not a problem)
+        frac = sorted({r["symbol"] for r in rej if "NOT_SUPPORT_FRACTION" in (r["error"] or "")})
+        rej = [r for r in rej if "NOT_SUPPORT_FRACTION" not in (r["error"] or "")]
         n_sent = db.one("SELECT COUNT(*) n FROM orders WHERE mode=? AND submitted_at>=?", (mode, since))["n"]
+        fnote = f" Part-share orders Webull does not take for {', '.join(frac)}: bought as whole shares instead." if frac else ""
         _item(items, f"rejected_{mode}", label, f"{label}: no order refused", "warn" if rej else "ok",
-              "; ".join(f"{r['side']} {r['symbol']}: {r['error']}" for r in rej[:4]) if rej else f"{n_sent} order(s) sent in 24 h, 0 refused.",
+              ("; ".join(f"{r['side']} {r['symbol']}: {r['error']}" for r in rej[:4]) if rej else f"{n_sent} order(s) sent in 24 h, 0 refused.") + fnote,
               "Open Orders to see the plan; the bot retried automatically." if rej else "", "#/orders")
         ret = db.rows("SELECT o.strategy, o.symbol, o.side, o.lot, o.retry FROM orders o WHERE o.mode=? AND o.retry>0 AND o.updated_at>=?",
                       (mode, since))

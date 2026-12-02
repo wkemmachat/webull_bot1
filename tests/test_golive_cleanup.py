@@ -86,3 +86,14 @@ def test_refused_etf_no_strategy_trades_is_not_a_problem(clean, clock):
         assert it["status"] == "error" and "QID" in it["detail"]
     finally:
         X.unblock_symbols("paper")
+
+
+def test_part_share_refusal_is_not_a_refused_order(clean, clock):
+    """2 Dec 2026: Webull refused a part-share INDL lot; the bot bought whole shares, so no yellow banner."""
+    from app import health
+    now = int(time.time())
+    db.run("INSERT INTO orders(mode, plan_id, step, lot, lots, symbol, side, qty, status, error, scheduled_at, updated_at, submitted_at) "
+           "VALUES('paper', 1, 1, 1, 1, 'INDL', 'BUY', 0.4, 'failed', 'refused: OPENAPI_TICKER_NOT_SUPPORT_FRACTION: no fractions', ?, ?, ?)",
+           (now, now, now))
+    it = next(i for i in health.run(send=False)["items"] if i["id"] == "rejected_paper")
+    assert it["status"] == "ok" and "whole shares" in it["detail"]
