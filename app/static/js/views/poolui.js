@@ -21,7 +21,7 @@
     const waits = p.waiting.length ? `<div class="note warn"><b>${p.waiting.length} signal${p.waiting.length > 1 ? 's' : ''} waiting for money:</b> ${p.waiting.map((m) => U.esc(m.name)).join(', ')} — only ${usd0(p.free)} is free (the smallest trade is ${usd0(p.min_usd)}). ${p.waiting.length > 1 ? 'They buy' : 'It buys'} at the next check after a trade ends or you allocate more to the bot.</div>` : '';
     const groups = p.groups.filter((g) => g.value > 0.5 || g.who.length).map((g) => {
       const scale = Math.max(40, p.cap_pct * 1.6);
-      return `<div class="row" style="display:grid;grid-template-columns:190px minmax(0,1fr) 150px;gap:12px;align-items:center;padding:6px 0">
+      return `<div class="row" style="display:grid;grid-template-columns:minmax(0,190px) minmax(40px,1fr) auto;gap:12px;align-items:center;padding:6px 0">
         <div class="small"><b style="font-weight:500">${U.esc(g.label)}</b><div class="muted tiny">${U.esc(whoText(g.who))}</div></div>
         <div style="position:relative;height:10px;border-radius:5px;background:var(--line2);overflow:hidden"><i style="position:absolute;left:0;top:0;bottom:0;border-radius:5px;width:${Math.min(100, g.pct * 100 / scale * 100)}%;background:${g.color}"></i><span style="position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--text);left:${p.cap_pct / scale * 100}%"></span></div>
         <div class="num small" style="text-align:right">${(g.pct * 100).toFixed(1)}% ${g.pct * 100 >= p.cap_pct - 0.05 ? U.pill('warn', 'at cap') : `<span class="muted">of ${p.cap_pct}%</span>`}</div></div>`;

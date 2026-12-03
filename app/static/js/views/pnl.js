@@ -29,7 +29,7 @@
     rows.forEach((r, i) => {
       const y = top + i * h + (narrow ? 16 : 0), v = unitVal(r, st.unit), w = Math.abs(v || 0) * sc, x = (v || 0) >= 0 ? zero : zero - w;
       const col = (v || 0) >= 0 ? 'var(--up)' : 'var(--dn)', dim = r.no_money ? 0.45 : 0.9;
-      const label = `${U.esc(r.name)}${r.no_money ? ' · no money now' : ''}`;
+      const label = `${U.esc(narrow ? String(r.name || '').split(' (')[0] : r.name)}${r.no_money ? ' · no money now' : ''}`;   // a phone: the short name fits
       g += narrow
         ? `<text x="4" y="${y - 3}" font-size="12.5" fill="${r.no_money ? 'var(--muted)' : 'var(--text)'}">${label}</text>`
         : `<rect x="4" y="${y + 9}" width="10" height="10" rx="3" fill="${U.esc(r.color)}"/><text x="22" y="${y + 18}" font-size="13" fill="${r.no_money ? 'var(--muted)' : 'var(--text)'}">${label}</text>`;
@@ -40,7 +40,7 @@
     });
     const y = top + rows.length * h + 12;
     g += `<line x1="4" x2="${W - 4}" y1="${y}" y2="${y}" stroke="var(--line)"/>
-      <text x="${narrow ? 4 : 22}" y="${y + 24}" font-size="13.5" font-weight="700" fill="var(--text)">Total = the Dashboard number</text>
+      <text x="${narrow ? 4 : 22}" y="${y + 24}" font-size="13.5" font-weight="700" fill="var(--text)">${narrow ? 'Total' : 'Total = the Dashboard number'}</text>
       <text x="${W - 4}" y="${y + 24}" font-size="13.5" font-weight="700" font-family="var(--mono)" text-anchor="end" fill="${(d.total || 0) < 0 ? 'var(--dn)' : 'var(--up)'}">${U.sgnUsd(d.total)} (${U.pct(d.pct, 2)})</text>`;
     if (st.unit === 'pct') g += `<text x="${narrow ? 4 : 22}" y="${y + 42}" font-size="11.5" fill="var(--muted)">Each strategy's % is of its own money, so these do not add up; switch to “pts of total” for the parts that do.</text>`;
     box.innerHTML = `<svg width="${W}" height="${y + (st.unit === 'pct' ? 52 : 36)}" viewBox="0 0 ${W} ${y + (st.unit === 'pct' ? 52 : 36)}" style="display:block;max-width:100%">${g}</svg><div class="pnltip" hidden></div>`;
@@ -132,7 +132,7 @@
     const rows = d.rows.slice().sort((a, b) => (val(a) > val(b) ? 1 : val(a) < val(b) ? -1 : 0) * dir);
     const cell = (r, c) => {
       const v = r[c];
-      if (c === 'name') return `<td><a href="#/strategies/${U.esc(r.id)}?tab=pnl" class="row" style="gap:8px;color:var(--text);flex-wrap:nowrap">${U.dot(r.color)}${U.esc(r.name)}${r.no_money ? ' <span class="pill">no money now</span>' : ''}</a></td>`;
+      if (c === 'name') return `<td><a href="#/strategies/${U.esc(r.id)}?tab=pnl" class="row" style="gap:8px;color:var(--text);flex-wrap:nowrap">${U.dot(r.color)}<span style="min-width:0">${U.esc(r.name)}</span>${r.no_money ? ' <span class="pill">no money now</span>' : ''}</a></td>`;
       if (c === 'net_in' || c === 'value') return `<td class="r num">${U.usd(v)}</td>`;
       if (c === 'pct') return `<td class="r num ${U.cls(v)}">${U.pct(v, 1)}</td>`;
       if (c === 'pts') return `<td class="r num ${U.cls(v)}">${pts(v)}</td>`;

@@ -247,7 +247,7 @@
           <div class="muted small">Every Saturday on LINE: each strategy's real week next to its backtest over the same days, fees, and what trading really cost.</div></div>
           <div class="row" style="gap:8px"><button class="btn s" data-wk="0">Make this week's report</button><button class="btn s" data-wk="1">Send it to LINE</button></div></div>
         ${rep}
-        <div class="grid" style="--min:170px;gap:10px">
+        <div class="grid" style="--min:140px;gap:10px">
           <div class="card" style="padding:12px 14px;background:var(--panel2)"><div class="muted small">Traded since ${U.esc(w.since || '—')}</div><div class="num" style="font-size:20px;font-weight:600">${U.usd(c.traded || 0, 0)}</div><div class="muted small">${c.fills || 0} fills</div></div>
           <div class="card" style="padding:12px 14px;background:var(--panel2)"><div class="muted small">Fees</div><div class="num" style="font-size:20px;font-weight:600">${U.usd(c.fees || 0)}</div><div class="muted small">${c.fee_pct != null ? (c.fee_pct * 100).toFixed(3) + '% of traded' : '—'}</div></div>
           <div class="card" style="padding:12px 14px;background:var(--panel2)"><div class="muted small">Cost vs our price</div><div class="num ${neg(c.arr)}" style="font-size:20px;font-weight:600">${c.arr_fills ? pp(-c.arr_pct) : '—'}</div><div class="muted small">${c.arr_fills ? `${sg(-c.arr)} · ${c.arr_fills} fills · spread and re-pricing` : 'collecting: saved from the next fills'}</div></div>
@@ -276,8 +276,12 @@
       };
       return `<div class="col" style="gap:6px"><div class="row sb" style="flex-wrap:wrap;gap:6px"><b>Trading cost by ETF</b>
           <span class="muted small">Verdict after ${min} fills: Cheap under 0.10% · Watch 0.10–0.30% · Costly over 0.30% a fill</span></div>
-        <div class="tw"><table class="t"><thead><tr><th>ETF</th><th class="r">Fills</th><th class="r">Traded</th><th class="r">Cost vs our price</th><th class="r">Timing vs open</th><th class="r">Verdict</th></tr></thead>
-          <tbody>${E.map(row).join('')}</tbody></table></div></div>`;
+        <div class="tw hide-s"><table class="t"><thead><tr><th>ETF</th><th class="r">Fills</th><th class="r">Traded</th><th class="r">Cost vs our price</th><th class="r">Timing vs open</th><th class="r">Verdict</th></tr></thead>
+          <tbody>${E.map(row).join('')}</tbody></table></div>
+        <div class="srows show-s">${E.map((e) => { const v = VERDICT[e.verdict]; return `<div>
+          <span><b>${U.esc(e.symbol)}</b> <span class="muted small">${e.fills} fills · ${U.usd(e.traded, 0)}</span></span>
+          <span>${v ? U.pill(v[0], v[1]) : `<span class="muted small nowrap">${e.arr_fills || 0} of ${min}</span>`}</span>
+          <span class="muted small" style="grid-column:1/-1">Cost vs our price <b class="num ${neg(e.arr)}">${e.arr_fills ? pp(-e.arr_pct) : '—'}</b> · timing <span class="num">${pp(e.cost_pct == null ? null : -e.cost_pct)}</span></span></div>`; }).join('')}</div></div>`;
     }
 
     async function loadWeekly() {

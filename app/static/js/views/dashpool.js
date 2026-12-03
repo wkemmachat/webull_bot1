@@ -482,26 +482,25 @@
   /* the weekly notice at the top of the Dashboard: from the Saturday check until the watch page is opened or Hide */
   V.etfNotice = function (w) {
     if (!w || !w.notice) return '';
-    const hideBtn = (cls) => `<button type="button" class="${cls}" data-etfhide="1" style="white-space:nowrap">Hide</button>`;
+    const hide = '<button type="button" class="btn s" data-etfhide="1">Hide</button>';
     if (!w.new.length) {
-      const what = w.first_run ? `starting list built (${w.count} funds)` : 'nothing new in the top 50' + (w.left.length ? ' · ' + w.left.map((x) => x.t).join(', ') + ' left' : '');
-      return `<div class="row" style="gap:12px;flex-wrap:nowrap;align-items:center;padding:10px 16px;border-radius:12px;background:var(--panel2);border:1px solid var(--line)">
-        <span aria-hidden="true">🔎</span><div style="flex:1;min-width:0"><b style="font-weight:600">2x ETF watch:</b> <span class="muted">Saturday's check (${U.day(w.t)}) — ${U.esc(what)}</span></div>
-        <a class="small" href="#/etfwatch" style="white-space:nowrap">Open 2x ETF watch →</a>${hideBtn('btn s')}</div>`;
+      const what = w.first_run ? `Starting list built (${w.count} funds)` : 'Nothing new in the top 50' + (w.left.length ? ' · ' + w.left.map((x) => x.t).join(', ') + ' left' : '');
+      return abox({ tone: 'plain', icon: '🔎', eye: `2x ETF watch · Saturday ${U.day(w.t)}`, title: U.esc(what),
+        act: '<a class="btn s" href="#/etfwatch">Open 2x ETF watch</a>' + hide });
     }
-    return `<div class="row" style="gap:14px;flex-wrap:nowrap;align-items:center;padding:12px 16px;border-radius:12px;background:color-mix(in srgb,var(--accent) 9%,var(--panel));border:1px solid color-mix(in srgb,var(--accent) 35%,var(--line))" role="status">
-      <span aria-hidden="true" style="font-size:20px">🔎</span><div style="flex:1;min-width:0"><b>${w.new.length} new 2x ETF${w.new.length > 1 ? 's' : ''} this week</b> <span class="muted small">· Saturday's check, ${U.day(w.t)}</span>
-        <div class="small" style="margin-top:2px">${w.new.map((n) => `<b>${U.esc(n.t)}</b> ${U.esc(n.tracks)} · ${n.kind === 'listing' ? 'new listing' : 'entered the top 50'}${n.adv90 != null ? ' · $' + (n.adv90 < 10 ? n.adv90.toFixed(2) : n.adv90.toFixed(1)) + 'M a day' : ''}`).join(' &nbsp;·&nbsp; ')}</div></div>
-      <a class="btn s p" href="#/etfwatch" style="white-space:nowrap">Open 2x ETF watch →</a>${hideBtn('btn s')}</div>`;
+    const adv = (n) => n.adv90 != null ? ' · $' + (n.adv90 < 10 ? n.adv90.toFixed(2) : n.adv90.toFixed(1)) + 'M a day' : '';
+    return abox({ tone: 'info', icon: '🔎', eye: `2x ETF watch · Saturday ${U.day(w.t)}`,
+      title: `${w.new.length} new 2x ETF${w.new.length > 1 ? 's' : ''} this week`,
+      text: `<div class="abox-li">${w.new.map((n) => `<div><b>${U.esc(n.t)}</b> ${U.esc(n.tracks)} · ${n.kind === 'listing' ? 'new listing' : 'entered the top 50'}${adv(n)}</div>`).join('')}</div>`,
+      act: '<a class="btn s p" href="#/etfwatch">Open 2x ETF watch</a>' + hide });
   };
   V.etfNewRow = function (n) {
     const facts = [n.adv90 != null ? `$${n.adv90 < 10 ? n.adv90.toFixed(2) : n.adv90.toFixed(1)}M a day (90-day)` : '', n.first ? 'listed ' + U.day(n.first) : '',
       n.years != null ? (n.years < 1 ? 'under 1 year of history' : n.years.toFixed(1) + ' years of history') : ''].filter(Boolean).join(' · ');
-    return `<div style="border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--panel);display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 14px;align-items:center">
-      <span class="num" style="font-weight:700;font-size:16px">${U.esc(n.t)}</span>
-      <div><b style="font-weight:600">${U.esc(n.tracks)}</b> ${n.kind === 'listing' ? U.pill('warn', 'New listing') : U.pill('info', 'Entered the top 50' + (n.rank ? ' · #' + n.rank : ''))}
-        ${n.mark === 'research' ? U.pill('ok', 'To research') : ''}<div class="muted small">${facts}</div></div>
-      <div class="row" style="gap:6px">${n.mark === 'research' ? '' : `<button class="btn s p" data-etfm="research" data-t="${U.esc(n.t)}">Research it</button>`}<button class="btn s" data-etfm="dismissed" data-t="${U.esc(n.t)}">Dismiss</button></div></div>`;
+    return `<div class="etfrow"><div class="tk"><span class="num">${U.esc(n.t)}</span></div>
+      <div class="nm"><b style="font-weight:600">${U.esc(n.tracks)}</b> ${n.kind === 'listing' ? U.pill('warn', 'New listing') : U.pill('info', 'Entered the top 50' + (n.rank ? ' · #' + n.rank : ''))}
+        ${n.mark === 'research' ? U.pill('ok', 'To research') : ''}</div><div class="fc muted small">${facts}</div>
+      <div class="ac">${n.mark === 'research' ? '' : `<button class="btn s p" data-etfm="research" data-t="${U.esc(n.t)}">Research it</button>`}<button class="btn s" data-etfm="dismissed" data-t="${U.esc(n.t)}">Dismiss</button></div></div>`;
   };
   V.etfBind = function (el, reload) {
     U.on(el, '[data-etfhide]', 'click', (e, b) => U.busy(b, async () => { await U.api('/api/etfwatch/hide', { body: {} }); reload(); }));

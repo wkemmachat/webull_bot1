@@ -184,7 +184,7 @@ Worth ${usd0(p.v)} · put in ${usd0(p.c)} · ${sg(p.v - p.c)}${p.b != null ? '\n
       const A = L + (mn < 0 ? 70 : 8), Z = A + (W - A - R) * (-mn / span), S = (W - A - R) / span;   // room for the labels on both sides
       let h = `<line x1="${Z}" x2="${Z}" y1="0" y2="${rows.length * rh}" class="pl-zero"/>`;
       const room = Math.floor(((narrow ? W - 16 : L - 14)) / 6.4);                  // ~6.4px per character at 12.5px
-      const nm = (t) => (t.length > room ? t.slice(0, room - 1).trimEnd() + '…' : t);
+      const nm = (t) => { t = t.length > room ? String(t).split(' (')[0] : t; return t.length > room ? t.slice(0, room - 1).trimEnd() + '…' : t; };   // drop the bracket part first
       rows.forEach((r, i) => {
         const y = i * rh + (narrow ? 18 : 4), w = Math.abs(r.v) * S, x = r.v >= 0 ? Z : Z - w;
         h += narrow ? `<text x="${L}" y="${y - 4}" class="pl-name ${r.s.no_money ? 'off' : ''}">${U.esc(nm(r.s.name))}<title>${U.esc(r.s.name)}</title></text>`
