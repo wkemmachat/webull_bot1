@@ -8,6 +8,9 @@ Trading this week and since the first Live order:
   vs open   each fill against that day's opening price, which is where the daily backtests fill: the real cost of
             trading (spread, limit offset, timing, retries). Stored as a cost (positive = paid more on a buy / got less on a
             sell); shown to you as a result: − (red) = cost, + (green) = a better price than the open.
+  vs our price  each fill against the market price the bot saw when it first sent that lot (orders.ref_price, saved from
+            Dec 2026): the cost of trading itself (spread, limit offset, re-pricing), without the market's move since the open.
+            "vs open" mostly measures that move (timing), so the per-ETF verdict uses "vs our price".
 Reports are kept (last 26 per mode) and shown on the Portfolio page.
 """
 from __future__ import annotations
@@ -128,8 +131,28 @@ def split_text(k) -> str:
     return f"{k:g}-for-1 split" if k >= 1 else f"1-for-{1 / k:g} reverse split"
 
 
+REF_MAX_AGE = 1800        # a price older than 30 minutes when the lot was sent is not a fair "our price"
+MIN_VERDICT = 20          # fills with our price before an ETF gets a verdict
+CHEAP, COSTLY = 0.001, 0.003
+
+
+def _arrivals(mode, since_ts: int) -> dict:
+    """(plan, lot, symbol, side) → the price the bot saw when it FIRST sent that lot. A retry keeps the first try's price,
+    so re-pricing a lot that did not fill counts as a cost."""
+    out = {}
+    for r in db.rows("SELECT plan_id, lot, symbol, side, ref_price, ref_time, COALESCE(submitted_at, updated_at) t FROM orders "
+                     "WHERE mode=? AND ref_price>0 AND COALESCE(submitted_at, updated_at)>=? ORDER BY retry, id",
+                     (mode, since_ts - 86400)):
+        k = (r["plan_id"], r["lot"], r["symbol"], r["side"])
+        if k in out:
+            continue
+        fresh = not r["ref_time"] or not r["t"] or r["t"] - r["ref_time"] <= REF_MAX_AGE
+        out[k] = r["ref_price"] if fresh else None
+    return out
+
+
 def fills(mode, since_ts: int, until_ts: int | None = None, sid: str | None = None) -> list:
-    q = ("SELECT id, strategy, symbol, side, applied_qty q, applied_value v, COALESCE(fee,0) fee, submitted_at, updated_at "
+    q = ("SELECT id, plan_id, lot, strategy, symbol, side, applied_qty q, applied_value v, COALESCE(fee,0) fee, submitted_at, updated_at "
          "FROM orders WHERE mode=? AND applied_qty>0 AND COALESCE(submitted_at, updated_at)>=?")
     args = [mode, since_ts]
     if until_ts:
@@ -139,6 +162,7 @@ def fills(mode, since_ts: int, until_ts: int | None = None, sid: str | None = No
         q += " AND strategy=?"
         args.append(sid)
     out = []
+    arr = _arrivals(mode, since_ts)
     for r in db.rows(q + " ORDER BY submitted_at", args):
         t = r["submitted_at"] or r["updated_at"]
         d = datetime.fromtimestamp(t, NY).date()
@@ -154,9 +178,16 @@ def fills(mode, since_ts: int, until_ts: int | None = None, sid: str | None = No
         cost = None
         if ref and avg:
             cost = (avg - ref) * r["q"] if r["side"] == "BUY" else (ref - avg) * r["q"]
+        px = arr.get((r["plan_id"], r["lot"], r["symbol"], r["side"]))
+        if px and avg and not 0.8 <= avg / px <= 1.25:
+            px = None                                   # a split or a bad price, not a trading cost
+        acost = None
+        if px and avg:
+            acost = (avg - px) * r["q"] if r["side"] == "BUY" else (px - avg) * r["q"]
         out.append({"id": r["id"], "strategy": r["strategy"], "symbol": r["symbol"], "side": r["side"], "qty": r["q"],
                     "avg": avg, "value": r["v"], "fee": r["fee"], "day": str(d), "open": ref, "cost": cost, "split": split,
-                    "cost_pct": cost / (ref * r["q"]) if cost is not None and ref else None})
+                    "cost_pct": cost / (ref * r["q"]) if cost is not None and ref else None,
+                    "ref": px, "arr": acost, "arr_pct": acost / (px * r["q"]) if acost is not None else None})
     return out
 
 
@@ -166,8 +197,30 @@ def cost_summary(fl: list) -> dict:
     known = [f for f in fl if f["cost"] is not None]
     cost = sum(f["cost"] for f in known)
     base = sum(f["open"] * f["qty"] for f in known)
+    ak = [f for f in fl if f.get("arr") is not None]
+    acost = sum(f["arr"] for f in ak)
+    abase = sum(f["ref"] * f["qty"] for f in ak)
     return {"fills": len(fl), "traded": round(traded, 2), "fees": round(fees, 2), "fee_pct": fees / traded if traded else None,
-            "cost": round(cost, 2), "cost_pct": cost / base if base else None, "unknown": len(fl) - len(known)}
+            "cost": round(cost, 2), "cost_pct": cost / base if base else None, "unknown": len(fl) - len(known),
+            "arr_fills": len(ak), "arr": round(acost, 2), "arr_pct": acost / abase if abase else None}
+
+
+def verdict(c: dict) -> str | None:
+    """cheap / watch / costly from the cost vs our price (a cost per trade, fees not included); None until MIN_VERDICT fills."""
+    if (c.get("arr_fills") or 0) < MIN_VERDICT or c.get("arr_pct") is None:
+        return None
+    return "cheap" if c["arr_pct"] < CHEAP else "costly" if c["arr_pct"] > COSTLY else "watch"
+
+
+def by_etf(fl: list) -> list:
+    """Trading costs per ETF, most traded first, each with its verdict."""
+    by = {}
+    for f in fl:
+        by.setdefault(f["symbol"], []).append(f)
+    out = [{"symbol": k, **cost_summary(v)} for k, v in by.items()]
+    for r in out:
+        r["verdict"] = verdict(r)
+    return sorted(out, key=lambda r: -r["traded"])
 
 
 def build(mode: str, now: datetime | None = None) -> dict:
@@ -198,11 +251,11 @@ def build(mode: str, now: datetime | None = None) -> dict:
         by.setdefault(f["strategy"], []).append(f)
     since = [{"id": k, "name": (S.get(k).name if S.get(k) else k), **cost_summary(v)} for k, v in by.items()]
     since.sort(key=lambda r: -r["traded"])
-    worst = max((f for f in wk if f["cost_pct"] is not None), key=lambda f: f["cost_pct"], default=None)
+    worst = max((f for f in wk if f.get("arr_pct") is not None), key=lambda f: f["arr_pct"], default=None)
     return {"mode": mode, "week": f"{start.isoformat()}", "from": str(start), "to": str(end), "at": int(time.time()),
             "value": round(sum(r["value"] for r in rows), 2), "ret": acc_ret, "usd": round(acc_usd, 2) if acc_usd is not None else None,
             "strategies": rows, "fills": wk, "week_costs": cost_summary(wk), "since": since,
-            "since_costs": cost_summary(all_f), "since_from": datetime.fromtimestamp(first["t"], NY).date().isoformat()
+            "since_costs": cost_summary(all_f), "etf": by_etf(all_f), "since_from": datetime.fromtimestamp(first["t"], NY).date().isoformat()
             if first and first["t"] else None, "worst": worst}
 
 
@@ -222,20 +275,26 @@ def text(r: dict) -> str:
         gap = f" · gap {s['gap'] * 100:+.1f} pts".replace("-", "−") if s["gap"] is not None else ""
         lines.append(f"• {s['name']}: {_p(s['real'])} vs {_p(s['backtest'])}{gap}")
     wc, sc = r["week_costs"], r["since_costs"]
+    usd = lambda x: f"{'−' if x > 0 else '+'}${abs(x):,.2f}"        # a cost is shown as −
     lines += ["", f"Trading this week: {wc['fills']} fill(s), ${wc['traded']:,.0f} traded"
               + (f" · fees ${wc['fees']:,.2f} ({_p(wc['fee_pct'], 3, False)})" if wc["fills"] else "")
-              + (f" · vs the open {'−' if wc['cost'] > 0 else '+'}${abs(wc['cost']):,.2f} ({_p(-wc['cost_pct'], 2)})"
+              + (f" · cost vs our price {usd(wc['arr'])} ({_p(-wc['arr_pct'], 2)})" if wc.get("arr_fills") else "")
+              + (f" · timing vs the open {usd(wc['cost'])} ({_p(-wc['cost_pct'], 2)})"
                  if wc["fills"] and wc["cost_pct"] is not None else "")]
+    flag = [e for e in r.get("etf") or [] if e.get("verdict") == "costly"]
+    if flag:
+        lines.append("Costly to trade: " + ", ".join(f"{e['symbol']} {_p(-e['arr_pct'], 2)} a fill ({e['arr_fills']} fills)"
+                                                    for e in flag) + " · Portfolio page → Trading cost by ETF")
     w = r.get("worst")
-    if w and w["cost_pct"] and w["cost_pct"] > 0.002:
+    if w and w.get("arr_pct") and w["arr_pct"] > COSTLY:
         lines.append(f"Costliest fill: {w['name']} {w['side'].lower()} {brokers.qty_text(round(w['qty'], 4))} {w['symbol']} "
-                     f"@ ${w['avg']:,.2f} vs open ${w['open']:,.2f} ({_p(-w['cost_pct'], 2)})"
-                     + (f" · open before the {split_text(w['split'])}" if w.get("split") else ""))
+                     f"@ ${w['avg']:,.2f} vs our price ${w['ref']:,.2f} ({_p(-w['arr_pct'], 2)})")
     if sc["fills"]:
-        lines.append(f"Since {r['since_from']}: fees ${sc['fees']:,.2f} · vs the open "
-                     f"{'−' if sc['cost'] > 0 else '+'}${abs(sc['cost']):,.2f} ({_p(-sc['cost_pct'], 2)}) on ${sc['traded']:,.0f} traded")
-    lines.append("(vs the open: − = a cost, paid above the open on a buy or below it on a sell; + = a better price. "
-                 "The daily backtests fill at the open.)")
+        lines.append(f"Since {r['since_from']}: fees ${sc['fees']:,.2f}"
+                     + (f" · cost vs our price {usd(sc['arr'])} ({_p(-sc['arr_pct'], 2)}, {sc['arr_fills']} fills)" if sc.get("arr_fills") else "")
+                     + f" · timing vs the open {usd(sc['cost'])} ({_p(-sc['cost_pct'], 2)}) on ${sc['traded']:,.0f} traded")
+    lines.append("(− = a cost, + = a better price. Cost vs our price: each fill against the price when the bot sent it — "
+                 "the real cost of trading. Timing vs the open: mostly how the market moved after 09:30.)")
     return "\n".join(lines)
 
 

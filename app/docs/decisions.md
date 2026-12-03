@@ -1,6 +1,12 @@
 <!--{"title": "Design decisions", "group": "Help"}-->
 # Design decisions (October 2026)
 
+- **Trading cost by ETF: against our price, not the open** (3 Dec 2026, your request): the bot now saves the price it saw
+  when it sends each lot, and the Portfolio page and the Saturday LINE report measure each fill against it (*cost vs our
+  price*), with a verdict per ETF after 20 fills (Cheap < 0.10%, Watch, Costly > 0.30%). The old "vs the open" figure
+  stays as *timing vs the open*: since 3 Nov Live filled 0.5% better than the open, mostly because November fell after
+  the open, so it said little about what trading costs. Past fills have no saved price; the new figure fills from the
+  next trades.
 - **UWM A3 + R3 → R4** (3 Dec 2026, your request): dips also while VIX ÷ VIX3M < 0.90, and rule R3 also holds while
   IWM ÷ SPY is above its SMA100 ([page](#/docs/strategy-uwm-a3-r3)). The research's VIX ≥ 50 panic cap was left out: in the
   bot's backtest the 2008 result flipped between a cap of 50 and 40. Bot backtest 10 years 27.1% / −32.6% (before 25.1% /

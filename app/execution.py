@@ -397,6 +397,20 @@ def fresh_quote(mode, symbol, q: dict, now) -> tuple:
     return q, old
 
 
+def ref_price(q: dict, now) -> tuple:
+    """The market price the bot saw when it sent a lot (the "arrival" price): the middle of bid and ask when the quote has
+    both, else its last trade. Trading cost by ETF compares each fill with it, so the market's move since the open is
+    not counted as a cost. (None, None) when there is no price."""
+    try:
+        bid, ask = float(q.get("bid") or 0), float(q.get("ask") or 0)
+        px = (bid + ask) / 2 if bid > 0 and ask >= bid else float(q.get("price") or 0)
+    except (TypeError, ValueError):
+        return None, None
+    if px <= 0:
+        return None, None
+    return round(px, 4), int(q.get("time") or now.timestamp())
+
+
 def lot_limit(o, q, side, offset, now):
     """The limit for a lot: through the quote by `offset`; wider when the quote has no trade yet today; on a retry at least
     CHASE_STEP × retries beyond the lot's first limit (capped at CHASE_CAP), so a lot whose price ran away still fills.
@@ -905,6 +919,7 @@ def send_due(mode, now, broker, settings, positions=None, acct=None):
             q = broker.quote(o["symbol"])
             off = max(c_["offset"], c_["sell_offset"]) if o["side"] == "SELL" else c_["offset"]
             limit = lot_limit(o, q, o["side"], off, now)
+            ref_px, ref_t = ref_price(q, now)
             rl = rest_of(plan, o["symbol"], o["side"])
             if rl:
                 if now.timestamp() >= float(rl.get("until") or 0):
@@ -959,7 +974,8 @@ def send_due(mode, now, broker, settings, positions=None, acct=None):
             continue
         if is_fraction(qty) and qty < 1:
             limit = _marketable(q, o["side"], limit)           # Webull: under one share only at a marketable price
-        db.run("UPDATE orders SET qty=?, limit_price=?, updated_at=? WHERE id=?", (qty, limit, int(time.time()), o["id"]))
+        db.run("UPDATE orders SET qty=?, limit_price=?, ref_price=?, ref_time=?, updated_at=? WHERE id=?",
+               (qty, limit, ref_px, ref_t, int(time.time()), o["id"]))
         if o["lot"] == 1 and o["step"] in (0, 1) and o["retry"] == 0:
             first = db.one("SELECT COUNT(*) n FROM orders WHERE plan_id=? AND status NOT IN ('scheduled','skipped')", (o["plan_id"],))["n"]
             if first <= 1:

@@ -107,7 +107,7 @@ def test_fill_before_split_uses_the_open_before_it(clean, monkeypatch):
     r = {"mode": "live", "from": "2026-11-16", "to": "2026-11-20", "value": 1000, "ret": 0.01, "usd": 10, "strategies": [],
          "week_costs": weekly.cost_summary(f), "since_costs": weekly.cost_summary(f), "since_from": "2026-10-27",
          "worst": dict(a, name="ROM · Trend", cost_pct=0.005)}
-    assert "open before the 3-for-1 split" in weekly.text(r)
+    assert "timing vs the open" in weekly.text(r) and "Costliest fill" not in weekly.text(r)   # vs the open is timing, not a cost
 
 
 def test_repair_stored_once(clean, monkeypatch):

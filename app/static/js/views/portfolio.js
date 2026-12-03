@@ -250,13 +250,34 @@
         <div class="grid" style="--min:170px;gap:10px">
           <div class="card" style="padding:12px 14px;background:var(--panel2)"><div class="muted small">Traded since ${U.esc(w.since || '—')}</div><div class="num" style="font-size:20px;font-weight:600">${U.usd(c.traded || 0, 0)}</div><div class="muted small">${c.fills || 0} fills</div></div>
           <div class="card" style="padding:12px 14px;background:var(--panel2)"><div class="muted small">Fees</div><div class="num" style="font-size:20px;font-weight:600">${U.usd(c.fees || 0)}</div><div class="muted small">${c.fee_pct != null ? (c.fee_pct * 100).toFixed(3) + '% of traded' : '—'}</div></div>
-          <div class="card" style="padding:12px 14px;background:var(--panel2)"><div class="muted small">Fills vs the day's open</div><div class="num ${neg(c.cost)}" style="font-size:20px;font-weight:600">${sg(c.cost == null ? null : -c.cost)}</div><div class="muted small">${pp(c.cost_pct == null ? null : -c.cost_pct)} · − = cost, + = better than the open</div></div></div>
-        ${(w.by_strategy || []).length ? `<div class="tw"><table class="t"><thead><tr><th>Strategy</th><th class="r">Fills</th><th class="r">Traded</th><th class="r">Fees</th><th class="r">vs the open</th></tr></thead><tbody>
-          ${w.by_strategy.map((x) => `<tr><td>${U.esc(x.name)}</td><td class="r num">${x.fills}</td><td class="r num">${U.usd(x.traded, 0)}</td><td class="r num">${U.usd(x.fees)}</td><td class="r num ${neg(x.cost)}">${sg(x.cost == null ? null : -x.cost)} · ${pp(x.cost_pct == null ? null : -x.cost_pct)}</td></tr>`).join('')}</tbody></table></div>` : ''}
-        ${(w.fills || []).length ? `<details><summary class="small" style="cursor:pointer">Latest fills vs the open (${w.fills.length})</summary><div class="tw" style="margin-top:8px"><table class="t"><thead><tr><th>Day</th><th>Strategy</th><th>Fill</th><th class="r">Price</th><th class="r">Open</th><th class="r">Cost</th></tr></thead><tbody>
+          <div class="card" style="padding:12px 14px;background:var(--panel2)"><div class="muted small">Cost vs our price</div><div class="num ${neg(c.arr)}" style="font-size:20px;font-weight:600">${c.arr_fills ? pp(-c.arr_pct) : '—'}</div><div class="muted small">${c.arr_fills ? `${sg(-c.arr)} · ${c.arr_fills} fills · spread and re-pricing` : 'collecting: saved from the next fills'}</div></div>
+          <div class="card" style="padding:12px 14px;background:var(--panel2)"><div class="muted small">Timing vs the day's open</div><div class="num ${neg(c.cost)}" style="font-size:20px;font-weight:600">${pp(c.cost_pct == null ? null : -c.cost_pct)}</div><div class="muted small">${sg(c.cost == null ? null : -c.cost)} · mostly the market's move after 09:30</div></div></div>
+        ${etfHtml(w)}
+        ${(w.by_strategy || []).length ? `<details><summary class="small" style="cursor:pointer">By strategy (${w.by_strategy.length})</summary><div class="tw" style="margin-top:8px"><table class="t"><thead><tr><th>Strategy</th><th class="r">Fills</th><th class="r">Traded</th><th class="r">Fees</th><th class="r">vs our price</th><th class="r">vs the open</th></tr></thead><tbody>
+          ${w.by_strategy.map((x) => `<tr><td>${U.esc(x.name)}</td><td class="r num">${x.fills}</td><td class="r num">${U.usd(x.traded, 0)}</td><td class="r num">${U.usd(x.fees)}</td><td class="r num ${neg(x.arr)}">${x.arr_fills ? pp(-x.arr_pct) : '—'}</td><td class="r num ${neg(x.cost)}">${sg(x.cost == null ? null : -x.cost)} · ${pp(x.cost_pct == null ? null : -x.cost_pct)}</td></tr>`).join('')}</tbody></table></div></details>` : ''}
+        ${(w.fills || []).length ? `<details><summary class="small" style="cursor:pointer">Latest fills (${w.fills.length})</summary><div class="tw" style="margin-top:8px"><table class="t"><thead><tr><th>Day</th><th>Strategy</th><th>Fill</th><th class="r">Price</th><th class="r">Our price</th><th class="r">Cost</th><th class="r">Open</th><th class="r">Timing</th></tr></thead><tbody>
           ${w.fills.map((f) => `<tr><td class="num small">${U.esc(f.day)}</td><td class="small">${U.esc((rows.find((x) => x.id === f.strategy) || {}).name || f.strategy)}</td><td class="small">${f.side === 'BUY' ? 'Buy' : 'Sell'} ${U.qty(f.qty)} ${U.esc(f.symbol)}</td>
-            <td class="r num">${U.usd(f.avg)}</td><td class="r num">${f.open ? U.usd(f.open) + (f.split ? `<div class="muted small" title="The stored opens are split-adjusted; this fill was before the split, so it is compared with the open before it">before the ${f.split >= 1 ? f.split + '-for-1' : '1-for-' + Math.round(1 / f.split)} split</div>` : '') : '—'}</td><td class="r num ${neg(f.cost)}">${f.cost == null ? '—' : sg(-f.cost) + ' · ' + pp(-f.cost_pct)}</td></tr>`).join('')}</tbody></table></div></details>` : ''}
-        <div class="muted small">The daily backtests buy and sell at the day's open, so "vs the open" is what Live gains or pays compared with the backtest: red (−) = a cost (spread, limit offset, timing, retries), green (+) = a better price than the open. The 4H metals strategies trade at other times: their numbers are a rough guide.</div>`;
+            <td class="r num">${U.usd(f.avg)}</td><td class="r num">${f.ref ? U.usd(f.ref) : '—'}</td><td class="r num ${neg(f.arr)}">${f.arr == null ? '—' : pp(-f.arr_pct)}</td>
+            <td class="r num">${f.open ? U.usd(f.open) + (f.split ? `<div class="muted small" title="The stored opens are split-adjusted; this fill was before the split, so it is compared with the open before it">before the ${f.split >= 1 ? f.split + '-for-1' : '1-for-' + Math.round(1 / f.split)} split</div>` : '') : '—'}</td><td class="r num ${neg(f.cost)}">${f.cost == null ? '—' : pp(-f.cost_pct)}</td></tr>`).join('')}</tbody></table></div></details>` : ''}
+        <div class="muted small"><b>Cost vs our price</b>: each fill against the price the bot saw when it first sent that lot — the spread, the limit offset and any re-pricing. This is the real cost of trading, on top of Webull's fee (the backtests count the fee only). <b>Timing vs the open</b>: the daily backtests fill at the open; this mostly shows how the market moved in the minutes after it, so it swings with the market and is not a cost of the ETF. − = a cost, + = a better price.</div>`;
+    }
+
+    /* Trading cost by ETF (app/weekly.py by_etf): cost vs our price per ETF and a verdict after enough fills */
+    const VERDICT = { cheap: ['ok', 'Cheap'], watch: ['warn', 'Watch'], costly: ['err', 'Costly'] };
+    function etfHtml(w) {
+      const E = w.etf || [];
+      if (!E.length) return '';
+      const min = w.verdict_min || 20;
+      const row = (e) => {
+        const v = VERDICT[e.verdict];
+        return `<tr><td><b>${U.esc(e.symbol)}</b></td><td class="r num">${e.fills}</td><td class="r num">${U.usd(e.traded, 0)}</td>
+          <td class="r num ${neg(e.arr)}">${e.arr_fills ? pp(-e.arr_pct) : '—'}</td><td class="r num ${neg(e.cost)}">${pp(e.cost_pct == null ? null : -e.cost_pct)}</td>
+          <td class="r">${v ? U.pill(v[0], v[1]) : `<span class="muted small nowrap">${e.arr_fills || 0} of ${min} fills</span>`}</td></tr>`;
+      };
+      return `<div class="col" style="gap:6px"><div class="row sb" style="flex-wrap:wrap;gap:6px"><b>Trading cost by ETF</b>
+          <span class="muted small">Verdict after ${min} fills: Cheap under 0.10% · Watch 0.10–0.30% · Costly over 0.30% a fill</span></div>
+        <div class="tw"><table class="t"><thead><tr><th>ETF</th><th class="r">Fills</th><th class="r">Traded</th><th class="r">Cost vs our price</th><th class="r">Timing vs open</th><th class="r">Verdict</th></tr></thead>
+          <tbody>${E.map(row).join('')}</tbody></table></div></div>`;
     }
 
     async function loadWeekly() {

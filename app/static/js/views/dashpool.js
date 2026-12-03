@@ -247,7 +247,7 @@
     (a.worst || []).forEach((w) => {
       const yrs = w.years >= 10 ? '10' : w.years, deeper = Math.abs((w.depth || 0) - (w.worst || 0)).toFixed(1);
       const inPool = pv.members.some((m) => m.id === w.id), sid = U.esc(w.id);
-      out.push(abox({ tone: 'warn', icon: '⚠', eye: U.esc(w.name), title: "Past its backtest's worst fall",
+      out.push(abox({ tone: 'warn', icon: '⚠', eye: short(w.name), title: "Past its backtest's worst fall",
         stats: [{ k: 'Now', v: sg(w.depth), n: 'from its high', c: 'var(--err-fg)' }, { k: `Worst in ${yrs}Y test`, v: sg(w.worst), n: `now ${deeper} points deeper` }],
         text: `${w.kept_at != null ? `You kept it at ${sg(w.kept_at)}; it has fallen 5 points more. ` : ''}Keep it, or take it out of the pool (its open trade finishes first).`,
         act: `<a class="btn s" href="#/strategies/${sid}">Open strategy</a>` + (inPool ? btn('keep', 'Keep it', '', ` data-sid="${sid}" title="Hide this until it falls 5 points further"`) + btn('rm', 'Take it out…', '', ` data-sid="${sid}"`) : '') }));

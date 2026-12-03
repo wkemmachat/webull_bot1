@@ -585,6 +585,7 @@ def weekly_get(mode: str = "live", u=Depends(user)):
     return {"mode": m, "reports": weekly.stored(m), "costs": weekly.cost_summary(fl),
             "by_strategy": sorted(({"id": k, "name": (S.get(k).name if S.get(k) else k), **weekly.cost_summary(v)} for k, v in by.items()),
                                   key=lambda r: -r["traded"]),
+            "etf": weekly.by_etf(fl), "verdict_min": weekly.MIN_VERDICT,
             "fills": fl[-40:][::-1], "since": fl[0]["day"] if fl else None}
 
 

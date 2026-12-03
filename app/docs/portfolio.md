@@ -56,13 +56,22 @@ and Webull test; Paper only when no real mode is on). LINE alerts → *Weekly re
   loss), next to the same strategy's backtest over the same days. A strategy whose money started during the week is
   compared from that day. The **gap** shows whether Live follows the backtest; small gaps are normal (fill prices, cash
   waiting for a signal, the weekly ranking of the baskets).
-- **Trading this week** and **since the first Live order**: fees Webull charged, and every fill against that day's
-  **opening price**, where the daily backtests buy and sell. That difference is the real cost of trading on top of the
-  backtest (spread, limit offset, timing, retries). Shown like any result: **− in red = a cost**, **+ in green = a better
-  price than the open**. The costliest fill of the week is named. The stored opening prices are split-adjusted, so a fill made before a split
-(ROM's 3-for-1 on 19 Nov 2026) is compared with the open before the split (*open before the 3-for-1 split*); a fill that is
-neither near the open nor at a clean split ratio is left out of these figures. For the 4H metals
-  strategies, which trade at other times, it is a rough guide.
+- **Trading this week** and **since the first Live order**: fees Webull charged and two prices for every fill.
+  - **Cost vs our price** (from 3 Dec 2026): the fill against the market price the bot saw when it *first* sent that lot
+    (the middle of bid and ask when the quote has both, else the last trade). This is the real cost of trading on top of
+    Webull's fee: spread, limit offset and re-pricing a lot that did not fill. The backtests count the fee only, so this is
+    what Live pays that the backtest does not. A price older than 30 minutes when the lot was sent is not used (a thin ETF
+    with no recent trade). The costliest fill of the week is named when it cost more than 0.30%.
+  - **Timing vs the open**: the fill against that day's opening price, where the daily backtests trade. It mostly shows how
+    the market moved in the minutes after 09:30 (in November 2026 Live filled 0.5% *better* than the open, because prices
+    fell after the open), so it is luck, not a cost of the ETF. The stored opening prices are split-adjusted, so a fill
+    made before a split (ROM's 3-for-1 on 19 Nov 2026) is compared with the open before the split; a fill that is neither
+    near the open nor at a clean split ratio is left out. For the 4H metals strategies it is a rough guide.
+  - Both are shown like any result: **− in red = a cost**, **+ in green = a better price**.
+- **Trading cost by ETF** (Portfolio page): cost vs our price and timing for each ETF, with a verdict once an ETF has 20
+  fills with our price: **Cheap** under 0.10% a fill, **Watch** 0.10–0.30%, **Costly** over 0.30%. A costly ETF is also
+  named in the Saturday LINE report. Thin ETFs (BIB, INDL, URAA, BRZU, AIBU) are the ones to watch; a costly one can trade
+  in fewer lots, or be replaced.
 
-The Portfolio page shows the latest report, the earlier weeks, trading costs per strategy and the latest fills.
+The Portfolio page shows the latest report, the earlier weeks, trading cost by ETF, by strategy and the latest fills.
 **Make this week's report** shows this week so far without LINE; **Send it to LINE** sends it now.
