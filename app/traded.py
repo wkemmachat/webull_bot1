@@ -3,9 +3,14 @@
 A session is a New York trading day whose open has passed. Fills are grouped by the New York date they were booked
 (Webull fills and fills settled inside the bot). Each strategy line combines its lots per side and symbol; the tag says
 why (the signal's new state, a top-up, a move, a stop). A strategy whose buys that day filled for less than 90% of what
-its signal's lots asked for (top-ups the same day included) gets a note."""
+its signal's lots asked for (top-ups the same day included) gets a note.
+
+Every sell carries its result: what those shares made after fees (the buy fees in their cost, the sell fees taken off),
+from the strategy's own fills replayed at average cost, like its books. "closed" when the strategy holds none of that
+ETF after the day's sells, else the shares still held."""
 from __future__ import annotations
 
+import math
 import time
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -45,6 +50,68 @@ def _why(reason: str | None, to_state: str | None, side: str) -> str:
         reason or "", reason or "")
 
 
+EPS = 1e-6
+
+
+def _split_since(buy_px: float, sell_px: float, held: float, sold: float):
+    """The split (2-for-1 … 20-for-1) that explains selling more shares than were bought: enough shares, and the price
+    fell by about that much (within ±60%: the price also moved while it was held). None when nothing fits."""
+    if sell_px <= 0:
+        return None
+    r = buy_px / sell_px
+    fits = [k for k in (2, 3, 4, 5, 8, 10, 20) if held * k >= sold * 0.99 and k / 1.6 <= r <= k * 1.6]
+    return min(fits, key=lambda k: abs(math.log(r / k))) if fits else None
+
+
+def results(mode: str, keys: set, days: list) -> dict:
+    """(strategy, symbol, New York date) → the result of that day's sells of the symbol: pnl after fees, pct of the cost
+    of the shares sold, when the holding was opened, the average buy price, closed or the shares left."""
+    want = set(days)
+    out = {}
+    for sid, sym in keys:
+        qty = cost = cost_x = 0.0               # shares held, their cost with buy fees, and without (the buy price)
+        opened = None
+        unknown = False
+        for r in db.rows("SELECT side, applied_qty q, applied_value v, COALESCE(fee,0) fee, COALESCE(updated_at, submitted_at) t "
+                         "FROM orders WHERE mode=? AND strategy=? AND symbol=? AND applied_qty>0 ORDER BY t, id", (mode, sid, sym)):
+            q, v, t = r["q"], r["v"] or 0.0, r["t"] or 0
+            d = datetime.fromtimestamp(t, mh.NY).date()
+            if r["side"] == "BUY":
+                if qty <= EPS:
+                    qty = cost = cost_x = 0.0
+                    opened, unknown = t, False
+                qty, cost, cost_x = qty + q, cost + v + r["fee"], cost_x + v
+                continue
+            if qty <= EPS:
+                unknown = True                  # shares from before the bot's records: no cost to compare with
+                continue
+            if q > qty * 1.01:                  # more shares than the books hold: a split since the buy
+                k = _split_since(cost_x / qty, v / q, qty, q)
+                if k:
+                    qty *= k
+            dq = min(q, qty)
+            avg, avg_x = cost / qty, cost_x / qty
+            pnl = v * dq / q - r["fee"] - avg * dq
+            if d in want and not unknown:
+                b = out.setdefault((sid, sym, d), {"pnl": 0.0, "basis": 0.0, "opened": opened, "buy": avg_x, "qty": 0.0})
+                b["pnl"] += pnl
+                b["basis"] += avg * dq
+                b["qty"] += dq
+            qty, cost, cost_x = qty - dq, cost - avg * dq, cost_x - avg_x * dq
+            if d in want and (sid, sym, d) in out:
+                out[(sid, sym, d)]["left"] = round(qty, 4) if qty > EPS else 0.0
+    for (sid, sym, d), b in out.items():
+        b["pnl"] = round(b["pnl"], 2)
+        b["pct"] = b["pnl"] / b["basis"] if b["basis"] else None
+        b["closed"] = not b.get("left")
+        od = datetime.fromtimestamp(b["opened"], mh.NY).date() if b["opened"] else None
+        b["since"] = od.strftime("%-d %b") if od else None
+        b["held_days"] = (d - od).days if od else None
+        b["buy"] = round(b["buy"], 4) if b["buy"] else None
+        b.pop("basis"), b.pop("opened")
+    return out
+
+
 def build(mode: str, now: datetime) -> dict:
     days = sessions(now)
     if not days:
@@ -64,6 +131,7 @@ def build(mode: str, now: datetime) -> dict:
         d = datetime.fromtimestamp(r["t"], mh.NY).date()
         if d in by_day:
             by_day[d].append(r)
+    res = results(mode, {(r["strategy"], r["symbol"]) for r in rows if r["side"] == "SELL"}, days)
     out = []
     last_trade = next((d for d in days if by_day[d]), None)
     for d in days:
@@ -103,6 +171,8 @@ def build(mode: str, now: datetime) -> dict:
             legs = sorted(st["legs"].values(), key=lambda x: -x["value"])
             for g in legs:
                 g["avg"] = g["value"] / g["qty"] if g["qty"] else None
+                if g["side"] == "SELL":
+                    g["result"] = res.get((sid, g["symbol"], d))
                 g["qty"] = round(g["qty"], 4)
                 g["value"] = round(g["value"], 2)
                 g["inside"] = round(g["inside"], 4)
@@ -121,6 +191,8 @@ def build(mode: str, now: datetime) -> dict:
                     "bought": round(sum(r["v"] for r in fl if r["side"] == "BUY"), 2),
                     "sold": round(sum(r["v"] for r in fl if r["side"] == "SELL"), 2),
                     "fees": round(sum(r["fee"] for r in fl), 2),
+                    "closed_pnl": round(sum(v["pnl"] for (a, b, dd), v in res.items() if dd == d), 2)
+                    if any(dd == d for (a, b, dd) in res) else None,
                     "from": datetime.fromtimestamp(min(ts), TZ).strftime("%H:%M") if ts else None,
                     "to": datetime.fromtimestamp(max(ts), TZ).strftime("%H:%M") if ts else None,
                     "last": d == last_trade, "strategies": lines, "short": notes})

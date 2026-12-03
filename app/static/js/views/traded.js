@@ -12,13 +12,27 @@
     return `<span class="tr-leg">${side} ${q(g.qty)} ${U.esc(g.symbol)}${g.avg ? ' @ ' + U.usd(g.avg) : ''}</span>`;
   }
 
+  const sgn = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + '$' + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const pct = (v) => v == null ? '' : ` (${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v * 100).toFixed(1)}%)`;
+
+  /* the result of a sell (app/traded.py results): closed trade or the shares sold, after fees */
+  function result(g, many) {
+    const r = g.result;
+    if (!r) return '';
+    const tone = r.pnl > 0.005 ? 'up' : r.pnl < -0.005 ? 'dn' : '';
+    const head = (r.closed ? 'Trade closed' : 'On the shares sold') + (many ? ' · ' + U.esc(g.symbol) : '');
+    const facts = [r.since && r.buy ? `bought ${U.esc(r.since)} @ ${U.usd(r.buy)}` : '', r.held_days != null ? `held ${r.held_days === 0 ? 'under a day' : r.held_days + ' day' + (r.held_days === 1 ? '' : 's')}` : '',
+      r.closed ? 'after fees' : `${q(r.left)} ${U.esc(g.symbol)} still held`].filter(Boolean).join(' · ');
+    return `<div class="tr-res ${tone} ${r.closed ? '' : 'part'}"><span><b>${head} · ${sgn(r.pnl)}</b>${pct(r.pct)}</span><span class="tr-rf">${facts}</span></div>`;
+  }
+
   function line(s) {
     const legs = s.legs.length === 1 ? leg(s.legs[0]) : s.legs.map((g) => leg(g).replace(/ @ \$[\d,.]+/, '')).join(' · ');
     const inside = s.legs.reduce((a, g) => a + (g.inside ? 1 : 0), 0);
     const tags = s.why.map((w) => `<span class="tr-why">${U.esc(w)}</span>`).join('') + (inside ? '<span class="tr-why">inside the bot</span>' : '');
     return `<a class="tr-r" href="#/strategies/${encodeURIComponent(s.id)}"><span class="tr-dot" style="background:${U.esc(s.color || '#94a3b8')}"></span>
       <div style="min-width:0"><div class="tr-nm" title="${U.esc(s.name)}">${U.esc(s.name)}</div><div class="tr-ac">${legs}${tags}</div></div>
-      <span class="tr-amt num">${usd0(s.value)}</span></a>`;
+      <span class="tr-amt num">${usd0(s.value)}</span>${(() => { const sells = s.legs.filter((g) => g.result); return sells.length ? `<span></span><div class="tr-resw">${sells.map((g) => result(g, sells.length > 1)).join('')}</div>` : ''; })()}</a>`;
   }
 
   function day(d, i) {
@@ -28,7 +42,7 @@
       <div class="muted small">${d.fills ? `${U.esc(d.from)} – ${U.esc(d.to)} · ${d.fills} fill${d.fills === 1 ? '' : 's'}` : 'no trades'}</div></div>`;
     if (!d.fills) return `<div class="tr-day${i === pick ? ' on' : ''}" data-trday="${i}">${head}<div class="tr-none">Every strategy kept what it held.</div></div>`;
     return `<div class="tr-day${d.last ? ' last' : ''}${i === pick ? ' on' : ''}" data-trday="${i}">${head}
-      <div class="tr-sum"><span class="tr-chip b num">Bought ${usd0(d.bought)}</span><span class="tr-chip s num">Sold ${usd0(d.sold)}</span><span class="tr-chip num">fees ${U.usd(d.fees)}</span></div>
+      <div class="tr-sum"><span class="tr-chip b num">Bought ${usd0(d.bought)}</span><span class="tr-chip s num">Sold ${usd0(d.sold)}</span><span class="tr-chip num">fees ${U.usd(d.fees)}</span>${d.closed_pnl != null ? `<span class="tr-chip num ${d.closed_pnl > 0.005 ? 'b' : d.closed_pnl < -0.005 ? 's' : ''}" title="What the sells of the day made after fees">Closed ${(d.closed_pnl > 0 ? '+' : d.closed_pnl < 0 ? '−' : '') + usd0(Math.abs(d.closed_pnl))}</span>` : ''}</div>
       ${lines.map(line).join('')}
       ${more > 0 ? `<button class="tr-more" type="button" data-trmore="${U.esc(d.date)}">+ ${more} more ${more === 1 ? 'strategy' : 'strategies'}</button>` : ''}
       ${d.short.map((n) => `<div class="tr-warn">${U.esc(n.name)} bought ${n.pct}% of what its signal asked for. <a href="#/orders">Orders</a> shows why.</div>`).join('')}

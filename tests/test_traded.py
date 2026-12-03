@@ -67,3 +67,43 @@ def test_dashboard_has_traded(client):
     sign_in(client)
     d = client.get("/api/dashboard?mode=paper").json()
     assert "traded" in d and len(d["traded"]["days"]) == 3
+
+
+def test_sell_result_after_fees_closed_partial_and_split(clean):
+    db.run("DELETE FROM orders WHERE mode='live'")
+    tue = int(datetime(2026, 11, 17, 15, 0, tzinfo=timezone.utc).timestamp())
+    p = _plan("bib_blend_v", "signal", "trend")
+    _order(p, "bib_blend_v", "BIB", "BUY", 30, 64.0, tue)
+    _order(p, "bib_blend_v", "BIB", "BUY", 30, 66.0, WED)                      # average 65.00
+    _order(p, "bib_blend_v", "BIB", "SELL", 20, 70.0, FRI)                      # part: 40 still held
+    r = traded.results("live", {("bib_blend_v", "BIB")}, [date(2026, 11, 20)])[("bib_blend_v", "BIB", date(2026, 11, 20))]
+    buy_fee = 60 * 65.0 * 0.00107 / 60                                          # per share
+    want = 20 * 70.0 * (1 - 0.00107) - 20 * (65.0 + buy_fee)
+    assert r["pnl"] == round(want, 2) and r["pct"] > 0.07 and not r["closed"] and r["left"] == 40
+    assert r["since"] == "17 Nov" and r["held_days"] == 3 and r["buy"] == 65.0
+
+    mon = int(datetime(2026, 11, 23, 15, 0, tzinfo=timezone.utc).timestamp())
+    _order(p, "bib_blend_v", "BIB", "SELL", 40, 60.0, mon)                      # the rest at a loss: closed
+    r2 = traded.results("live", {("bib_blend_v", "BIB")}, [date(2026, 11, 23)])[("bib_blend_v", "BIB", date(2026, 11, 23))]
+    assert r2["closed"] and r2["pnl"] < 0 and r2["left"] == 0
+
+    # a 3-for-1 split between the buy and the sell: 10 shares @ 90 become 30 @ 30; selling 30 @ 33 is +10%
+    _order(p, "rom_split_2c", "ROM", "BUY", 10, 90.0, tue)
+    _order(p, "rom_split_2c", "ROM", "SELL", 30, 33.0, mon)
+    r3 = traded.results("live", {("rom_split_2c", "ROM")}, [date(2026, 11, 23)])[("rom_split_2c", "ROM", date(2026, 11, 23))]
+    assert r3["closed"] and 0.09 < r3["pct"] < 0.10
+
+    # the day card: a result on the sell leg and the day's closed total
+    t = traded.build("live", datetime(2026, 11, 24, 14, 0, tzinfo=timezone.utc))
+    d = next(x for x in t["days"] if x["date"] == "2026-11-23")
+    legs = [g for s in d["strategies"] for g in s["legs"] if g["side"] == "SELL"]
+    assert all(g["result"] for g in legs) and d["closed_pnl"] == round(r2["pnl"] + r3["pnl"], 2)
+    assert next(x for x in t["days"] if x["date"] == "2026-11-20")["closed_pnl"] == r["pnl"]           # the part sale
+    assert next(x for x in t["days"] if x["date"] == "2026-11-19")["closed_pnl"] is None                 # no sells
+
+
+def test_sell_without_a_recorded_buy_has_no_result(clean):
+    db.run("DELETE FROM orders WHERE mode='live'")
+    p = _plan("bib_blend_v", "signal", "out")
+    _order(p, "bib_blend_v", "BIB", "SELL", 10, 70.0, FRI)
+    assert traded.results("live", {("bib_blend_v", "BIB")}, [date(2026, 11, 20)]) == {}
