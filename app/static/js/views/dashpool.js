@@ -7,11 +7,22 @@
   const short = (n) => U.esc(String(n || '').split(' (')[0]);
   const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
+  /* one alert box: icon, optional eyebrow, title, optional two numbers, text; buttons on the right (computer) or underneath (phone) */
+  function abox(o) {
+    const stats = o.stats ? `<div class="abox-stats">${o.stats.map((x) => `<div><span class="k">${x.k}</span><b class="num"${x.c ? ` style="color:${x.c}"` : ''}>${x.v}</b>${x.n ? `<span class="n">${x.n}</span>` : ''}</div>`).join('')}</div>` : '';
+    return `<div class="abox ${o.tone || 'warn'}" role="${o.tone === 'err' ? 'alert' : 'status'}"><div class="abox-main"><span class="abox-ic" aria-hidden="true">${o.icon || '!'}</span>
+      <div class="abox-body">${o.eye ? `<div class="abox-eye">${o.eye}</div>` : ''}<div class="abox-t">${o.title}</div>${stats}${o.text ? `<div class="abox-x">${o.text}</div>` : ''}</div></div>
+      ${o.act ? `<div class="abox-act">${o.act}</div>` : ''}</div>`;
+  }
+  const ICON = { err: '!', warn: '⚠', info: 'i', ok: '✓' };
+
   function attention(a) {
     if (a.items.length) {
-      return `<div class="grid" style="--min:300px">${a.items.map((x) => `<div class="note fx ${x.level}" style="align-items:center" role="${x.level === 'err' ? 'alert' : 'status'}">
-        <div style="flex:1;min-width:0"><b>${U.esc(x.title)}</b>${x.text ? `<div class="small">${U.esc(x.text)}</div>` : ''}</div>
-        ${x.action ? `<a class="btn s ${x.level === 'err' ? 'p' : ''}" href="${x.action.href}" style="white-space:nowrap">${U.esc(x.action.label)}</a>` : ''}</div>`).join('')}</div>`;
+      return `<div class="grid" style="--min:min(340px,100%)">${a.items.map((x) => {
+        const m = /^([^:]{2,40}):\s+(.+)$/.exec(x.title || '');         // "Cross-check: …" → eyebrow + title
+        return abox({ tone: x.level, icon: ICON[x.level], eye: m ? U.esc(m[1]) : '', title: U.esc(m ? m[2] : x.title), text: x.text ? U.esc(x.text) : '',
+          act: x.action ? `<a class="btn s ${x.level === 'err' ? 'p' : ''}" href="${x.action.href}">${U.esc(x.action.label)}</a>` : '' });
+      }).join('')}</div>`;
     }
     return `<div class="row" style="gap:10px;flex-wrap:wrap;padding:12px 16px;border-radius:12px;background:var(--ok-bg);color:var(--ok-fg)">
       <b style="font-size:14.5px">✓ All good — nothing needs you</b>
@@ -211,31 +222,35 @@
     const a = ds.alerts;
     if (!a) return '';
     const out = [];
-    const btn = (id, label, cls = '') => `<button type="button" class="btn s ${cls}" data-pa="${id}" style="white-space:nowrap">${label}</button>`;
+    const btn = (id, label, cls = '', extra = '') => `<button type="button" class="btn s ${cls}" data-pa="${id}"${extra}>${label}</button>`;
+    const sg = (v, d = 1) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(d) + '%';
     if (a.month) {
       const m = a.month;
-      out.push(`<div class="row" style="gap:14px;flex-wrap:nowrap;align-items:center;padding:14px 18px;border-radius:12px;background:var(--panel);border:1px solid color-mix(in srgb,var(--ok-fg) 40%,var(--line))" role="status">
-        <span aria-hidden="true" style="font-size:20px">📅</span><div style="flex:1;min-width:0"><b>Monthly add · ${U.esc(m.name)}</b> <span class="muted small">· your reminder for the ${ord(m.day)}</span>
-        <div class="small" style="margin-top:2px">Best day to add this month's savings: <b>today</b>. Waiting for a dip inside the month gained nothing since 2005 (+0.3%; −1.5% over the last 10 years).${m.pct != null ? ` Where the pool is now: ${Math.abs(m.depth).toFixed(1)}% below its high · ${ord(m.pct)} percentile.` : ''}</div></div>
-        ${btn('add', 'Add money to the pool', 'p')}${btn('done', 'Done this month')}</div>`);
+      out.push(abox({ tone: 'plain', icon: '📅', eye: `Monthly add · your reminder for the ${ord(m.day)}`, title: `Today is the best day to add this month's savings`,
+        text: `${U.esc(m.name)}. Waiting for a dip inside the month gained nothing since 2005 (+0.3%; −1.5% over the last 10 years).${m.pct != null ? ` The pool is ${Math.abs(m.depth).toFixed(1)}% below its high · ${ord(m.pct)} percentile.` : ''}`,
+        act: btn('add', 'Add money', 'p') + btn('done', 'Done this month') }));
     }
     if (a.zone) {
       const z = a.zone, r = z.row || {};
-      out.push(`<div class="row" style="gap:14px;flex-wrap:nowrap;align-items:center;padding:14px 18px;border-radius:12px;background:var(--ok-bg);border:1px solid color-mix(in srgb,var(--ok-fg) 45%,var(--line))" role="status">
-        <span aria-hidden="true" style="font-size:18px">▲</span><div style="flex:1;min-width:0"><b>Good time to add extra money to the pool</b>${z.since ? ` <span class="muted small">· since ${U.day(Date.parse(z.since) / 1000)}</span>` : ''}
-        <div class="small" style="margin-top:2px">Today's ${pv.members.length} members are ${Math.abs(z.depth).toFixed(1)}% below their high in the pool backtest — deeper than ${Math.floor(z.pct)}% of past days.${r.n ? ` From the first day of such falls since ${String(z.from || '').slice(0, 4)} the pool was higher a year later ${r.up} of ${r.n} times (typically ${r.med > 0 ? '+' : ''}${Math.round(r.med)}%).` : ''} For money you keep aside; regular money: add it when you have it.</div></div>
-        ${btn('add', 'Add money to the pool', 'p')}<a class="small" href="#" data-pa="why" style="white-space:nowrap">Why? →</a></div>`);
+      out.push(abox({ tone: 'ok', icon: '▲', eye: `Add-money zone${z.since ? ` · since ${U.day(Date.parse(z.since) / 1000)}` : ''}`, title: 'Good time to add extra money to the pool',
+        stats: [{ k: 'Pool now', v: '−' + Math.abs(z.depth).toFixed(1) + '%', n: `below its high · deeper than ${Math.floor(z.pct)}% of days` },
+          r.n ? { k: 'A year later', v: `${r.up} of ${r.n}`, n: `times higher · typically ${r.med > 0 ? '+' : ''}${Math.round(r.med)}%`, c: 'var(--ok-fg)' } : null].filter(Boolean),
+        text: `Measured on today's ${pv.members.length} members in the pool backtest${r.n ? `; “a year later” counts from the first day of each such fall since ${String(z.from || '').slice(0, 4)}` : ''}. For money you keep aside; regular money: add it when you have it.`,
+        act: btn('add', 'Add money', 'p') + '<a class="lnk" href="#" data-pa="why">Why? →</a>' }));
     }
     if (a.gap) {
       const g = a.gap;
-      out.push(`<div class="note fx warn" style="align-items:center" role="status"><div style="flex:1;min-width:0"><b>The real pool is ${Math.abs(g.gap).toFixed(1)} points behind its backtest</b>
-        <div class="small">Since ${U.day(Date.parse(g.from) / 1000)}: real ${g.real > 0 ? '+' : ''}${g.real.toFixed(1)}% · backtest of the same members ${g.model > 0 ? '+' : ''}${g.model.toFixed(1)}% over the same days. Usually costs, timing or an order that did not go through. Each member's gap is on the Money page.</div></div>
-        ${btn('gap', 'See the gap')}</div>`);
+      out.push(abox({ tone: 'warn', icon: '⚠', eye: `Real vs backtest · since ${U.day(Date.parse(g.from) / 1000)}`, title: `The real pool is ${Math.abs(g.gap).toFixed(1)} points behind its backtest`,
+        stats: [{ k: 'Real', v: sg(g.real), n: 'what the pool made' }, { k: 'Backtest', v: sg(g.model), n: 'same members, same days' }],
+        text: 'Usually costs, timing or an order that did not go through. Each member\'s gap is on the Money page.', act: btn('gap', 'See the gap') }));
     }
     (a.worst || []).forEach((w) => {
-      out.push(`<div class="note fx warn" style="align-items:center" role="status"><div style="flex:1;min-width:0"><b>${U.esc(w.name)}: past its backtest's worst fall</b>
-        <div class="small">${w.depth}% from its high; its worst fall in ${w.years >= 10 ? '10' : w.years} years of backtest was ${w.worst}%.${w.kept_at != null ? ` You kept it at ${w.kept_at}%; it has fallen 5 points more.` : ''} Worth a look: keep it, or take it out of the pool (its open trade finishes first).</div></div>
-        <a class="btn s" href="#/strategies/${U.esc(w.id)}" style="white-space:nowrap">Open strategy</a>${pv.members.some((m) => m.id === w.id) ? btn('keep', 'Keep it').replace('data-pa="keep"', `data-pa="keep" data-sid="${U.esc(w.id)}" title="Hide this until it falls 5 points further"`) + btn('rm', 'Take it out…').replace('data-pa="rm"', `data-pa="rm" data-sid="${U.esc(w.id)}"`) : ''}</div>`);
+      const yrs = w.years >= 10 ? '10' : w.years, deeper = Math.abs((w.depth || 0) - (w.worst || 0)).toFixed(1);
+      const inPool = pv.members.some((m) => m.id === w.id), sid = U.esc(w.id);
+      out.push(abox({ tone: 'warn', icon: '⚠', eye: U.esc(w.name), title: "Past its backtest's worst fall",
+        stats: [{ k: 'Now', v: sg(w.depth), n: 'from its high', c: 'var(--err-fg)' }, { k: `Worst in ${yrs}Y test`, v: sg(w.worst), n: `now ${deeper} points deeper` }],
+        text: `${w.kept_at != null ? `You kept it at ${sg(w.kept_at)}; it has fallen 5 points more. ` : ''}Keep it, or take it out of the pool (its open trade finishes first).`,
+        act: `<a class="btn s" href="#/strategies/${sid}">Open strategy</a>` + (inPool ? btn('keep', 'Keep it', '', ` data-sid="${sid}" title="Hide this until it falls 5 points further"`) + btn('rm', 'Take it out…', '', ` data-sid="${sid}"`) : '') }));
     });
     return out.length ? `<div class="col" style="gap:12px">${out.join('')}</div>` : '';
   }

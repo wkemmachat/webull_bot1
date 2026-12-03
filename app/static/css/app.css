@@ -154,6 +154,41 @@ textarea.in { height: auto; padding: 10px 12px; }
 .note.fx { display: flex; gap: 12px; align-items: flex-start; }   /* notes laid out as parts (spinner + text, title + text) */
 .note.ok { background: var(--ok-bg); color: var(--ok-fg); } .note.warn { background: var(--warn-bg); color: var(--warn-fg); }
 .note.err { background: var(--err-bg); color: var(--err-fg); } .note.info { background: var(--info-bg); color: var(--info); }
+/* alert boxes (Dashboard): icon + text use the full width; buttons sit on the right on a computer, in a row underneath on a phone */
+.abox { --tf: var(--text); display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; padding: 14px 16px; border-radius: 12px;
+  background: var(--panel); border: 1px solid color-mix(in srgb, var(--tf) 30%, var(--line)); font-size: 13.5px; line-height: 1.5; color: var(--text); min-width: 0; }
+.abox.warn { --tf: var(--warn-fg); background: var(--warn-bg); } .abox.err { --tf: var(--err-fg); background: var(--err-bg); }
+.abox.ok { --tf: var(--ok-fg); background: var(--ok-bg); } .abox.info { --tf: var(--info); background: var(--info-bg); }
+.abox.plain { --tf: var(--ok-fg); background: var(--panel); }
+.abox-main { display: flex; gap: 12px; flex: 1 1 340px; min-width: 0; }
+.abox-ic { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-size: 16px; line-height: 1;
+  color: var(--tf); background: color-mix(in srgb, var(--tf) 16%, transparent); }
+.abox-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.abox-eye { font-size: 12px; font-weight: 600; color: var(--tf); overflow-wrap: anywhere; }
+.abox-t { font-size: 15px; font-weight: 600; line-height: 1.35; color: var(--text); }
+.abox-t .muted { font-weight: 400; }
+.abox-x { color: var(--text2); }
+.abox-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 16px; max-width: 440px; margin: 4px 0 2px; padding: 10px 12px;
+  border-radius: 10px; background: color-mix(in srgb, var(--panel) 60%, transparent); border: 1px solid color-mix(in srgb, var(--tf) 18%, var(--line)); }
+.abox-stats > div { display: flex; flex-direction: column; min-width: 0; }
+.abox-stats .k { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.abox-stats b { font-size: 20px; font-weight: 650; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.abox-stats .n { font-size: 12px; color: var(--muted); }
+.abox-act { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: 0 1 auto; justify-content: flex-end; }
+.abox-act .btn { white-space: nowrap; }
+.abox-act a.lnk { white-space: nowrap; font-size: 13px; padding: 0 4px; }
+@media (max-width: 600px) {
+  .abox { padding: 14px; }
+  .abox-act { flex-basis: 100%; justify-content: stretch; }
+  .abox-act .btn { flex: 1 1 0; min-width: max-content; }
+  .abox-stats b { font-size: 18px; }
+  /* phone: the icon sits beside the first line, and everything under it uses the full width */
+  .abox-main { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 6px 10px; align-items: center; }
+  .abox-body { display: contents; }
+  .abox-body > * { grid-column: 1 / -1; }
+  .abox-body > :first-child { grid-column: 2; }
+  .abox-ic { width: 28px; height: 28px; font-size: 14px; }
+}
 .empty { padding: 28px; text-align: center; color: var(--muted); }
 
 /* ---------- tables ---------- */
