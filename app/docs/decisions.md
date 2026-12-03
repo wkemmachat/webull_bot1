@@ -1,6 +1,12 @@
 <!--{"title": "Design decisions", "group": "Help"}-->
 # Design decisions (October 2026)
 
+- **Gold and silver data on the day the clocks go back** (3 Dec 2026): on 1 Nov 2026 the hourly GC and SI downloads
+  failed 5 times ("Cannot infer dst time"). The cause was the bot's own COMEX-hours check, which rounded a New York time
+  down to the hour inside the repeated 01:00–02:00 hour; it now rounds in UTC. It happened on a Sunday with COMEX shut, so
+  no trade was affected; it would have come back on 7 Nov 2027. The other 36 "no 1h data for GC=F" messages since 23 Oct
+  are Yahoo gaps that the retries fill: none of the 11 gold and silver signals since 28 Oct came late (all within the
+  usual 11–26 minutes after their 4-hour bar).
 - **Trading cost by ETF: against our price, not the open** (3 Dec 2026, your request): the bot now saves the price it saw
   when it sends each lot, and the Portfolio page and the Saturday LINE report measure each fill against it (*cost vs our
   price*), with a verdict per ETF after 20 fills (Cheap < 0.10%, Watch, Costly > 0.30%). The old "vs the open" figure

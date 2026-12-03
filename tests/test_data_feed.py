@@ -58,3 +58,17 @@ def test_failures_back_off_and_alert_once(clean, clock, monkeypatch):
         engine.refresh_data(clock.dt)
     assert any("OK again" in m for m in _line())
     assert (db.get_state("data_status") or {})["GC:1h"]["ok"] is True
+
+
+def test_last_close_across_daylight_saving_changes():
+    """1 Nov 2026 the clocks went back: 01:00-02:00 New York happened twice, and flooring a New York time in that hour
+    raised "Cannot infer dst time" (5 data errors for GC and SI). Every minute of both 2026-27 changes must work."""
+    from datetime import timedelta
+    for start in (datetime(2026, 11, 1, 0, 0, tzinfo=timezone.utc), datetime(2027, 3, 14, 0, 0, tzinfo=timezone.utc),
+                  datetime(2027, 11, 7, 0, 0, tzinfo=timezone.utc)):
+        for m in range(0, 24 * 60, 10):
+            metals.last_close(start + timedelta(minutes=m))
+    sun = datetime(2026, 11, 1, 5, 30, tzinfo=timezone.utc)                    # 01:30 New York, the first time
+    assert metals.last_close(sun).isoformat() == "2026-10-30T21:00:00+00:00"  # Fri 17:00 New York (EDT)
+    assert metals.last_close(sun + timedelta(hours=1)).isoformat() == "2026-10-30T21:00:00+00:00"   # 01:30 again (EST)
+    assert metals.last_close(datetime(2026, 11, 2, 15, 0, tzinfo=timezone.utc)) is None             # Monday: open

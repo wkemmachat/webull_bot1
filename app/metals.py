@@ -88,7 +88,9 @@ def last_close(now: datetime):
     if market_open_ny(t):
         return None
     for k in range(0, 72):
-        h = (t - pd.Timedelta(hours=k)).floor("h")
+        # floor in UTC: flooring a New York time inside the repeated hour when the clocks go back (01:00-02:00 on the
+        # first Sunday of November) raises "Cannot infer dst time". New York's offsets are whole hours, so it is the same hour.
+        h = (t - pd.Timedelta(hours=k)).tz_convert("UTC").floor("h").tz_convert("America/New_York")
         if market_open_ny(h):
             return (h + pd.Timedelta(hours=1)).tz_convert("UTC")
     return None
