@@ -353,3 +353,25 @@ def test_live_member_needs_a_test_trade_of_every_etf_it_can_buy(clean):
     off = S.TYPES["split_mix"]({"id": "rom_split_2c", "name": "r", "params": {**rom.params, "hedge_trade": False}})
     assert "QID" not in pool.buyable(off)                                    # a hedge that is switched off needs no test
     assert pool.untested("paper", rom) == []                                 # paper: no test trades needed
+
+
+def test_a_planned_sell_shows_in_the_next_open_lane(clean):
+    """3 Dec 2026 (BIB's dip trade ended): a member whose signal is out and whose sell plan waits for the open shows
+    'Sells at the next open' with the shares, lots and times, not 'In a trade'."""
+    _reset()
+    _on(["bib_blend_v"])
+    sid = "bib_blend_v"
+    pool.step(MODE, {sid: (S.get(sid), _ev({"BIB": 0.99}))}, NOW)
+    db.run("INSERT INTO holdings(mode,strategy,symbol,qty,cost) VALUES(?,?,?,?,?)", (MODE, sid, "BIB", 62.66, 4064))
+    db.run("INSERT OR REPLACE INTO strategy_state(strategy, state, label, target, ok, signal_time) VALUES(?,?,?,?,?,?)",
+           (sid, "out", "OUT · cash", "{}", 1, int(NOW.timestamp())))
+    t0 = int(NOW.timestamp()) + 3600
+    pid = db.run("INSERT INTO plans(mode,strategy,reason,status,created_at,start_at,target,lots,interval_min) VALUES(?,?,?,?,?,?,?,?,?)",
+                 (MODE, sid, "signal", "active", t0 - 7200, t0, "{}", 5, 1)).lastrowid
+    for k in range(5):
+        db.run("INSERT INTO orders(plan_id,mode,strategy,step,lot,lots,symbol,side,scheduled_at,status) VALUES(?,?,?,?,?,?,?,?,?,?)",
+               (pid, MODE, sid, 1, k + 1, 5, "BIB", "SELL", t0 + 60 * k, "scheduled"))
+    m = next(x for x in pool.view(MODE)["members"] if x["id"] == sid)
+    assert m["status"][1] == "Sells at the next open"
+    p = m["plan"]
+    assert p["side"] == "SELL" and p["all"] and p["shares"] == {"BIB": 62.66} and p["lots"] == 5 and p["last"] - p["first"] == 240
