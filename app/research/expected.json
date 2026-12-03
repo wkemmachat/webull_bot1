@@ -538,20 +538,20 @@
   },
   "uwm_a3_r3": {
    "doc": "strategy-uwm-a3-r3",
-   "reviewed": "2026-11-27",
+   "reviewed": "2026-12-03",
    "expect": {
-    "cagr": 26.0,
-    "maxdd": -33.3,
+    "cagr": 27.1,
+    "maxdd": -32.6,
     "basis": "10 yr, real fee",
     "period": "Oct 2016 – Oct 2026",
-    "note": "The bot's own backtest on Yahoo daily prices (UWM's real prices, signals with dividends added back) at Webull's real fee, Oct 2016 – Oct 2026, cash earning nothing. The research warns that rules picked on the past only did no better than holding UWM; plan lower."
+    "note": "The bot's own 10-year backtest of R4 (VIX-curve dips and small-cap leadership, no VIX cap), Yahoo prices to 2 Dec 2026, real fee: 27.1% a year, worst fall −32.6% (A3 + R3 before: 25.1% / −33.3%). The gain is mostly the last decade; 2007–2016 is 1.4 points a year behind."
    },
    "research": {
-    "source": "UWM (2x Russell 2000) rounds 2–3, 26 Nov 2026 · rules A3 and R3, half each (combined 27 Nov 2026)",
+    "source": "UWM research round 4, 1 Dec 2026 · R4 (with VIX < 50 panic cap)",
     "period": "Nov 2016 – Nov 2026",
-    "cagr": 26.9,
-    "maxdd": -33.2,
-    "bench": "Research half A3 / half R3 (two books, yearly rebalance); A3 23.7% / −37.4%, R3 29.5% / −34.1%; UWM held 7.2% / −71.5%"
+    "cagr": 28.6,
+    "maxdd": -30.1,
+    "bench": "A3+R3 research rebuild 26.9% / −33.4%; since 2007 R4 24.4% / −39.5%; R3-heavy 10/90 32.0% / −29.7%; UWM held 7.6% / −71.0%"
    }
   },
   "tsxu_2plus": {
@@ -838,6 +838,7 @@
   "2026-12-01 usd_s1plus: added (USD round 2, Strategy 1+): planning 47.3% / −58.0%",
   "2026-12-01 rom_split_2c: upgraded in place to ROM round 5 Strategy 3 (hedge off until a TECS test trade): planning 57.8% / −29.0% (hedge on 64.9% / −30.0%)",
   "2026-12-01 rom_split_2c: hedge TECS 33% → QID 50% (Webull TH refuses −3x funds); planning unchanged 57.8% / −29.0% (hedge on 63.8% / −30.9%)",
-  "2026-12-02 qld_split_2c: + QID bear hedge (simpler trigger): planning 54.3% / −24.4%"
+  "2026-12-02 qld_split_2c: + QID bear hedge (simpler trigger): planning 54.3% / −24.4%",
+  "2026-12-03 uwm_a3_r3: A3 + R3 → R4 (no VIX cap): planning 26.0 → 27.1% / −32.6%"
  ]
 }

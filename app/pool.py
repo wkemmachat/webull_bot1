@@ -86,6 +86,22 @@ def main_symbol(s) -> str | None:
     return None
 
 
+def buyable(s) -> list:
+    """Every ETF a strategy can buy, parking (GLD) left out: its main ETF, a short leg, and a bear hedge while it is traded."""
+    park = parking(s)
+    hs = s.hedge_sym() if hasattr(s, "hedge_sym") else ""
+    live_hedge = s.hedge_live() if hasattr(s, "hedge_live") else True
+    return [x for x in dict.fromkeys(s.trade_symbols() or []) if x and x not in park and not (x == hs and not live_hedge)]
+
+
+def untested(mode: str, s) -> list:
+    """Live: the ETFs this strategy can buy that have no passed Webull test trade (Go-live → Test trade); other modes: none."""
+    if mode != "live" or s is None:
+        return []
+    return [x for x in buyable(s)
+            if not db.one("SELECT 1 x FROM test_trades WHERE mode='live' AND symbol=? AND qty>=1 AND status='ok' LIMIT 1", (x,))]
+
+
 def underlying(s) -> tuple:
     """(key, label) of the ETF a strategy trades, for Choose members: 'QLD' / 'Nasdaq-100 2x'. A basket of stocks
     (C2-7) is one key per market: 'Nasdaq-100 stocks' / '7 stocks'."""
@@ -287,6 +303,10 @@ def _step(mode, c, evs, now, fresh) -> dict:
             continue                                       # already in its trade
         if not members[sid].get("ready"):
             continue                                       # joined during a trade: waits for its next buy (a fresh signal)
+        miss = untested(mode, s)
+        if miss and any(x in miss for x in (strip_parking(s, ev.get("target")) or {})):
+            db.set_state(f"poolwait:{mode}:{sid}", {"t": int(time.time()), "why": "test trade", "symbols": miss})
+            continue                                       # Live: the ETF this trade would buy has no passed test trade
         g = group_of(s)
         room = max(0.0, cap * T - gval.get(g, 0.0))
         b = min(slot * T, room)
@@ -346,10 +366,9 @@ def check_member(mode: str, s):
         raise ValueError("Unknown strategy")
     if (s.row or {}).get("archived"):
         raise ValueError(f"{s.name} is archived")
-    if mode == "live":
-        sym = main_symbol(s)
-        if sym and not db.one("SELECT 1 x FROM test_trades WHERE mode='live' AND symbol=? AND qty>=1 AND status='ok' LIMIT 1", (sym,)):
-            raise ValueError(f"{s.name}: run the Webull test trade of {sym} in Live first (Go-live → Test trade)")
+    miss = untested(mode, s)
+    if miss:                                   # every ETF it can buy, not only the main one (a short leg, a traded hedge)
+        raise ValueError(f"{s.name}: run the Webull test trade of {', '.join(miss)} in Live first (Go-live → Test trade)")
 
 
 def _pnl(mode, sid) -> float:
@@ -487,6 +506,8 @@ def view(mode: str) -> dict:
             elif in_trade:
                 status = ("info", "In a trade · " + (pt.get("why") or "group cap")) if pt.get("capped") else \
                     ("ok", "In a trade · partial") if pt.get("shared") else ("ok", "In a trade")
+            elif tgt and (wait or {}).get("why") == "test trade":
+                status = ("warn", "Waits for a test trade of " + ", ".join((wait or {}).get("symbols") or []))
             elif tgt and not m.get("ready"):
                 status = ("", "Waits for a fresh buy · in since " + _day(st.get("signal_time")))
             elif wait and tgt:

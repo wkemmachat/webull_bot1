@@ -55,3 +55,38 @@ def test_live_evaluation_and_backtest_run(clean):
     assert [c["id"] for c in ch["charts"]] == ["signal", "trade"] and all(c["open"] is not None for c in ch["charts"][0]["candles"])
     cols, rows, worst = s.check_table(NOW, 8)
     assert rows and worst < 1e-6
+
+
+def test_r4_vix_curve_dips_and_small_cap_lead(clean):
+    """3 Dec 2026: UWM R4 = dips also while VIX ÷ VIX3M < 0.90; R3's risk-on also while IWM ÷ SPY > its SMA100; no VIX cap."""
+    s = S.get("uwm_a3_r3")
+    p = s.params
+    assert p["dip_vixc_max"] == 0.90 and p["lead_ma"] == 100 and p["dip_vix_cap"] == 0
+    assert {"^VIX", "^VIX3M"} <= set(s.read_symbols()) and s.trade_symbols() == ["UWM"]
+    fr = s.frame(NOW)
+    fr = fr[fr["ok"]]
+    contango = np.nan_to_num(fr["vixc"].values, nan=9) < 0.90
+    assert (fr["dip_gate"].values == (fr["calm"].values.astype(bool) | contango)).all()
+    old = S.TYPES["two_rule_mix"]({"id": "x", "name": "x", "params": {**p, "dip_vixc_max": 0.0, "lead_ma": 0}})
+    fo = old.frame(NOW)
+    fo = fo[fo["ok"]]
+    assert (fr["risk_ok"].values.astype(bool) >= fo["risk_ok"].values.astype(bool)).all()     # OR: never stricter
+    assert "^VIX" not in old.read_symbols()
+    capped = S.TYPES["two_rule_mix"]({"id": "y", "name": "y", "params": {**p, "dip_vix_cap": 25.0}})
+    fc = capped.frame(NOW)
+    fc = fc[fc["ok"]]
+    assert not (fc["dip_gate"].values & (fc["vix"].values >= 25)).any()
+    ev = s.evaluate(NOW)
+    assert any(c["k"].startswith("Dip gate") for c in ev["checks"])
+    assert any("small caps leading" in r for r in s.describe()["rules"])
+
+
+def test_a3_r3_is_upgraded_in_place_to_r4(clean):
+    import json
+    from app import db
+    old = {k: v for k, v in S.row("uwm_a3_r3")["params"].items() if k not in ("dip_vixc_max", "dip_vix_cap", "lead_ma")}
+    db.run("UPDATE strategies SET params=?, name=? WHERE id='uwm_a3_r3'", (json.dumps(old), "UWM · Trend + credit + calm dips (A3 + R3)"))
+    db.set_state("upgrades_done", [x for x in (db.get_state("upgrades_done") or []) if not x.startswith("uwm_r4_2026_12")])
+    assert "uwm_a3_r3" in S.upgrade_defaults()
+    r = S.row("uwm_a3_r3")
+    assert r["name"] == "UWM · Trend + credit + calm dips (R4)" and r["params"]["lead_ma"] == 100

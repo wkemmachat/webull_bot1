@@ -171,10 +171,13 @@ DEFAULTS = [
     # 27 Nov 2026 UWM research rounds 2–3: rule A3 (IWM > EMA100, LQD credit, SPY > SMA200, vol < 35%, 99%) and rule R3
     # (IWM > EMA150, HYG credit, SPY, vol < 30%, XLY/XLP risk-on, 75%), each with calm IBS dips, half each in one position.
     # Added with no money.
-    ("uwm_a3_r3", "two_rule_mix", "UWM · Trend + credit + calm dips (A3 + R3)", "#1098AD",
+    # 3 Dec 2026: R4 (UWM research round 4) without its VIX panic cap (threshold-sensitive in the bot): dips also while
+    # VIX ÷ VIX3M < 0.90, and R3's risk-on check also passes while IWM ÷ SPY is above its SMA100. Same id: keeps its pool place.
+    ("uwm_a3_r3", "two_rule_mix", "UWM · Trend + credit + calm dips (R4)", "#1098AD",
      {"trade": "UWM", "signal": "IWM", "spy": "SPY", "weight_a": 0.5, "weight_r": 0.5, "a_ema": 100, "a_vol_cap": 35.0, "a_size_pct": 99.0,
       "r_ema": 150, "r_vol_cap": 30.0, "r_size_pct": 75.0, "risk_ma": 100, "credit_ma": 100, "spy_ma": 200, "dip_ibs_max": 0.15,
-      "dip_days": 5, "vol_days": 20, "calm_lookback": 252, "calm_pct": 90.0, "cash_buffer_pct": 1.0, "rebalance_band_pct": 10.0}, {}),
+      "dip_days": 5, "vol_days": 20, "calm_lookback": 252, "calm_pct": 90.0, "dip_vixc_max": 0.90, "dip_vix_cap": 0.0, "lead_ma": 100,
+      "cash_buffer_pct": 1.0, "rebalance_band_pct": 10.0}, {}),
     # 27 Nov 2026 TSXU research Strategy 2+ (unbeaten after four rounds): hold TSXU while SMH > EMA200 (1% band), SMH calm and
     # LQD/IEF > SMA100; otherwise one-day buys after SMH IBS < 0.25 (75% when SMH is stormy). Added with no money.
     ("tsxu_2plus", "trend_credit_dip", "TSXU · Trend + calm + credit + dips (2+)", "#E8590C",
@@ -286,6 +289,10 @@ UPGRADES = [
      {"trade": "CWEB", "signal": "KWEB", "gate": "FXI", "hk_index": "^HSI", "don_entry": 20, "don_exit": 15, "gate_ma": 200,
       "target_vol_pct": 30.0, "vol_days": 20, "size_band_pct": 20.0, "trail_pct": 15.0, "big_drop_pct": 3.0, "tp_pct": 4.0,
       "small_drop_pct": 1.75, "small_size_pct": 40.0, "small_limit_pct": 1.0, "cash_buffer_pct": 1.0, "rebalance_band_pct": 5.0}),
+    # 3 Dec 2026: UWM A3 + R3 → R4 (round 4, without the VIX panic cap).
+    ("uwm_r4_2026_12", "uwm_a3_r3", {"trade": "UWM", "signal": "IWM", "spy": "SPY", "weight_a": 0.5, "weight_r": 0.5, "a_ema": 100, "a_vol_cap": 35.0, "a_size_pct": 99.0,
+      "r_ema": 150, "r_vol_cap": 30.0, "r_size_pct": 75.0, "risk_ma": 100, "credit_ma": 100, "spy_ma": 200, "dip_ibs_max": 0.15,
+      "dip_days": 5, "vol_days": 20, "calm_lookback": 252, "calm_pct": 90.0, "cash_buffer_pct": 1.0, "rebalance_band_pct": 10.0}),
     # 2 Dec 2026: QLD Split 2C + QID bear hedge (QLD research round 2, simpler trigger).
     ("qld_hedge_2026_12", "qld_split_2c", {"signal": "QQQ", "trade": "QLD", "rebalance_legs": "yearly", "legs": json.dumps(QLD_2C_LEGS)}),
     # 1 Dec 2026: ROM Strategy 3 hedge TECS 33% → QID 50% (Webull TH refused TECS: −3x not allowed on this account).
@@ -306,6 +313,8 @@ UPGRADE_WHY = {"cash_parking_2026_10": "Parks in cash instead of BIL (each BIL r
                "ram_a2_2026_12": "A2 (RAM research round 3): dip buys only while MU and SMH are up over 126 days",
                "rom_s3_2026_12": "Strategy 3 (ROM research round 5): three rule sets in thirds (new: IYW Supertrend 30×5 + calm) and a "
                                  "QID bear hedge, shown but not traded until you switch it on after a QID test trade",
+               "uwm_r4_2026_12": "R4 (UWM research round 4): dips also while the VIX curve is in contango (VIX ÷ VIX3M below 0.90), "
+                                 "and rule R3 also holds while small caps lead the S&P 500 (IWM ÷ SPY above its SMA100)",
                "qld_hedge_2026_12": "Bear hedge added (QLD research round 2): 33% QID after a close where no leg holds QLD and credit "
                                     "is weak (LQD ÷ IEF below its SMA100); waits for a fresh signal in the pool",
                "rom_qid_2026_12": "Bear hedge in QID (−2x Nasdaq-100) at 50% instead of TECS (−3x) at 33%: Webull Thailand allows at "
@@ -316,7 +325,8 @@ UPGRADE_NAMES = {"aibu_s2ppp_2026_11": "AIBU · Breakout + calm + fast stop + di
                  "cweb_pick5_2026_11": "CWEB · Trend + Hang Seng crash buys",
                  "ram_a2_2026_12": "RAM · Momentum + calm + one-day dips",
                  "rom_s3_2026_12": "ROM · Split 2C (today's best 67% + ROC252 & credit 33%)",
-                 "qld_hedge_2026_12": "QLD · Split 2C (3 strategies, a third each)"}
+                 "qld_hedge_2026_12": "QLD · Split 2C (3 strategies, a third each)",
+                 "uwm_r4_2026_12": "UWM · Trend + credit + calm dips (A3 + R3)"}
 # Added with LINE alerts off: they hold no money until you move some to them (turn LINE on in the strategy when you do).
 QUIET_DEFAULTS = {"usd_smh_ibs", "rom_vol_ibs", "gold_trend_calm", "silver_gold_ok", "silver_lead_1x", "ddm_calm_guard",
                   "sso_calm_guard", "rxl_calm_guard", "usd_trend_split", "qld_split_2c",

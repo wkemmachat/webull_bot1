@@ -1,6 +1,11 @@
 <!--{"title": "Design decisions", "group": "Help"}-->
 # Design decisions (October 2026)
 
+- **UWM A3 + R3 → R4** (3 Dec 2026, your request): dips also while VIX ÷ VIX3M < 0.90, and rule R3 also holds while
+  IWM ÷ SPY is above its SMA100 ([page](#/docs/strategy-uwm-a3-r3)). The research's VIX ≥ 50 panic cap was left out: in the
+  bot's backtest the 2008 result flipped between a cap of 50 and 40. Bot backtest 10 years 27.1% / −32.6% (before 25.1% /
+  −33.3%). Same id: keeps its pool place; its next buy waits for a fresh signal. **Also:** in Live, a pool member now needs a
+  passed test trade of every ETF it can buy (short legs, a traded hedge), not only its main one.
 - **QLD Split 2C + bear hedge, a 15% inverse limit, fresh signals after a settings change** (2 Dec 2026, your request): QLD Split 2C
   holds 33% QID after a close where no leg holds QLD and credit is weak ([page](#/docs/strategy-qld-split-2c); bot backtest
   10 years 54.3% / −24.4% vs 49.4% / −24.2% without). The pool now limits all inverse ETFs together (bear hedges, short legs)

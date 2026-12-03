@@ -1,3 +1,4 @@
+import json
 """Strategy pool (PRD 27 Nov 2026): slot sizing, group cap, smallest trade, shared cash, money back when a trade ends,
 non-members, no parking, the pool backtest, and the manual money buttons while the pool is on."""
 import time
@@ -330,3 +331,25 @@ def test_inverse_held_counts_and_a_settings_change_waits_for_a_fresh_signal(clea
     assert pool.settings_changed("qld_split_2c") == [MODE]
     out = pool.step(MODE, {"qld_split_2c": (S.get("qld_split_2c"), _ev({"QID": 0.33}))}, NOW)
     assert not out["funded"] and _cash("qld_split_2c") == 0                   # its signal is from before the change
+
+
+def test_live_member_needs_a_test_trade_of_every_etf_it_can_buy(clean):
+    """3 Dec 2026: the short leg (USD 1S: SSG) and a traded bear hedge (ROM: QID) need their own Live test, not only the main ETF."""
+    def ok(sym):
+        db.run("INSERT INTO test_trades(mode,symbol,qty,status,created_at) VALUES('live',?,1,'ok',?)", (sym, int(time.time())))
+    s1 = S.get("usd_s1s")
+    assert pool.buyable(s1) == ["USD", "SSG"]
+    ok("USD")
+    with pytest.raises(ValueError, match="SSG"):
+        pool.set_members("live", ["usd_s1s"])
+    ok("SSG")
+    pool.set_members("live", ["usd_s1s"])
+    base = S.get("rom_split_2c")
+    rom = S.TYPES["split_mix"]({"id": "rom_split_2c", "name": "ROM", "params": {**base.params, "hedge_trade": True}})  # as in Live
+    assert "QID" in pool.buyable(rom) and "GLD" not in pool.buyable(rom)
+    ok("ROM")
+    with pytest.raises(ValueError, match="QID"):
+        pool.check_member("live", rom)
+    off = S.TYPES["split_mix"]({"id": "rom_split_2c", "name": "r", "params": {**rom.params, "hedge_trade": False}})
+    assert "QID" not in pool.buyable(off)                                    # a hedge that is switched off needs no test
+    assert pool.untested("paper", rom) == []                                 # paper: no test trades needed

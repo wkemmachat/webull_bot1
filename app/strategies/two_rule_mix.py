@@ -12,6 +12,10 @@ Signals from the 1x ETF (IWM) after each US close; orders at the next open. Each
 Money in the traded ETF = weight_a × rule A + weight_r × rule R (at most 100%), the rest cash.
 Credit: A3 uses LQD ÷ IEF; R3 uses HYG ÷ IEF, with LQD ÷ IEF on days before HYG had credit_ma days of history.
 All signal prices have dividends added back, as in the research.
+
+R4 (UWM research round 4, 3 Dec 2026), each part switched by a setting (0 = off):
+  dip gate   calm OR VIX ÷ VIX3M below dip_vixc_max (a falling-fear curve), AND VIX below dip_vix_cap (a rare-panic guard)
+  R3 lead    XLY ÷ XLP above its SMA OR IWM ÷ SPY above its SMA(lead_ma) (small caps leading)
 """
 from __future__ import annotations
 
@@ -27,7 +31,12 @@ from .regime import NY, RANGE_DAYS, TV, RegimeStrategy, tv_url  # noqa: F401
 
 STATE_COLOR = {"both": "#26A69A", "a_hold": "#4DB6AC", "r_hold": "#80CBC4", "dip": "#F5C76B", "out": "#4A5263"}
 STATE_TEXT = {"both": "both rules hold", "a_hold": "rule A3 holds", "r_hold": "rule R3 holds", "dip": "dip trade", "out": "out · cash"}
-TV.update({"UWM": "AMEX:UWM", "IWM": "AMEX:IWM", "HYG": "AMEX:HYG", "XLY": "AMEX:XLY", "XLP": "AMEX:XLP"})
+TV.update({"UWM": "AMEX:UWM", "IWM": "AMEX:IWM", "HYG": "AMEX:HYG", "XLY": "AMEX:XLY", "XLP": "AMEX:XLP", "^VIX": "CBOE:VIX",
+           "^VIX3M": "CBOE:VIX3M"})
+
+
+def vix_on(p) -> bool:
+    return float(p.get("dip_vixc_max") or 0) > 0 or float(p.get("dip_vix_cap") or 0) > 0
 
 
 def ema(s, n):
@@ -81,6 +90,19 @@ def signals(data: dict, idx, p) -> pd.DataFrame:
     fr["hyg_pct"] = ((hy / hyma - 1) * 100).values
     rk = C["XLY"] / C["XLP"]
     rk_ok = (rk > rk.rolling(int(p["risk_ma"])).mean()).values
+    lm = int(p.get("lead_ma") or 0)
+    if lm:                                                     # R4: or small caps leading (IWM ÷ SPY above its SMA)
+        ld = c / spy
+        ldma = ld.rolling(lm).mean()
+        lead_ok = (ld > ldma).fillna(False).values
+        fr["lead_pct"] = ((ld / ldma - 1) * 100).values
+        rk_ok = rk_ok | lead_ok
+        fr["lead_ok"] = lead_ok
+    vc, vcap = float(p.get("dip_vixc_max") or 0), float(p.get("dip_vix_cap") or 0)
+    if vc > 0 or vcap > 0:
+        vix = C["^VIX"].ffill() if "^VIX" in C else pd.Series(np.nan, index=idx)
+        v3 = C["^VIX3M"].ffill() if "^VIX3M" in C else pd.Series(np.nan, index=idx)
+        fr["vix"], fr["vixc"] = vix.values, (vix / v3).values
     fr["risk_pct"] = ((rk / rk.rolling(int(p["risk_ma"])).mean() - 1) * 100).values
     ok = ~(np.isnan(q.values) | np.isnan(lq.rolling(cm).mean().values) | np.isnan(spy.rolling(int(p["spy_ma"])).mean().values)
            | np.isnan(rk.rolling(int(p["risk_ma"])).mean().values))
@@ -89,7 +111,13 @@ def signals(data: dict, idx, p) -> pd.DataFrame:
     fr["ema_a"], fr["ema_r"] = ea.values, er.values
     hold_a = (c > ea).values & lq_ok.values & spy_ok & (vol < float(p["a_vol_cap"]) / 100).values & ok
     hold_r = (c > er).values & hy_ok.fillna(False).astype(bool).values & spy_ok & (vol < float(p["r_vol_cap"]) / 100).values & rk_ok & ok
-    args = (fr["ibs"].values, calm & ok, fr["c"].values, fr["h"].values, float(p["dip_ibs_max"]), int(p["dip_days"]))
+    gate = calm.copy()
+    if vc > 0:                                                 # R4: calm OR the VIX curve in contango (fear falling)
+        gate = gate | (np.nan_to_num(fr["vixc"].values, nan=9.0) < vc)
+    if vcap > 0:                                               # R4: no dip buys in a panic (VIX at or above the cap)
+        gate = gate & ~(np.nan_to_num(fr["vix"].values, nan=0.0) >= vcap)
+    fr["dip_gate"] = gate
+    args = (fr["ibs"].values, gate & ok, fr["c"].values, fr["h"].values, float(p["dip_ibs_max"]), int(p["dip_days"]))
     wa, da = rule_weights(hold_a, float(p["a_size_pct"]) / 100, *args)
     wr, dr = rule_weights(hold_r, float(p["r_size_pct"]) / 100, *args)
     fr["hold_a"], fr["hold_r"], fr["dip_a"], fr["dip_r"] = hold_a, hold_r, da, dr
@@ -132,13 +160,20 @@ class TwoRuleMixStrategy(RegimeStrategy):
         {"key": "vol_days", "label": "Volatility over (days)", "kind": "int", "default": 20, "min": 5, "max": 100, "group": "Dips"},
         {"key": "calm_lookback", "label": "Calm: percentile over (days)", "kind": "int", "default": 252, "min": 60, "max": 1000, "group": "Dips"},
         {"key": "calm_pct", "label": "Calm: at or below percentile", "kind": "float", "default": 90.0, "min": 50, "max": 99, "group": "Dips"},
+        {"key": "dip_vixc_max", "label": "Dips also when VIX ÷ VIX3M below (0 = no)", "kind": "float", "default": 0.0, "min": 0, "max": 2,
+         "group": "Dips", "help": "R4: a dip is allowed while calm OR while the VIX curve is in contango (falling fear)"},
+        {"key": "dip_vix_cap", "label": "No dips while VIX at or above (0 = no)", "kind": "float", "default": 0.0, "min": 0, "max": 200,
+         "group": "Dips", "help": "R4: a rare-panic guard (mostly Oct–Nov 2008)"},
+        {"key": "lead_ma", "label": "R3: or IWM ÷ SPY above its average (days, 0 = no)", "kind": "int", "default": 0, "min": 0, "max": 400,
+         "group": "Rule R3", "help": "R4: R3's risk-on check passes when consumer discretionary leads staples OR small caps lead the S&P 500"},
         {"key": "cash_buffer_pct", "label": "Cash buffer %", "kind": "float", "default": 1.0, "min": 0, "max": 20, "group": "Money"},
         {"key": "rebalance_band_pct", "label": "Rebalance band %", "kind": "float", "default": 10.0, "min": 1, "max": 50, "group": "Money"},
     ]
 
     def read_symbols(self):
         p = self.params
-        return list(dict.fromkeys([p["trade"], p["signal"], p["spy"], "LQD", "IEF", "HYG", "XLY", "XLP"]))
+        return list(dict.fromkeys([p["trade"], p["signal"], p["spy"], "LQD", "IEF", "HYG", "XLY", "XLP"]
+                                  + (["^VIX", "^VIX3M"] if vix_on(p) else [])))
 
     def data_needs(self):
         return [(s, "1d") for s in self.read_symbols()]
@@ -171,6 +206,9 @@ class TwoRuleMixStrategy(RegimeStrategy):
             df = md.daily_closed(s, now)
             if df is None or df.empty:
                 raise md.DataError(f"No daily bars of {s}")
+            if s.startswith("^"):                              # VIX indices: no dividends
+                data[s] = df[~df.index.duplicated(keep="last")]
+                continue
             # dividends added back (as in the research): the bond ETFs pay monthly, so on plain prices HYG ÷ IEF and LQD ÷ IEF
             # drift down by the yield gap and the credit checks would read "weak" far too often
             data[s] = HkCrashStrategy.dividend_adjusted(s, df[~df.index.duplicated(keep="last")])
@@ -239,7 +277,12 @@ class TwoRuleMixStrategy(RegimeStrategy):
             {"k": f"{p['spy']} vs SMA{p['spy_ma']}", "v": f"{last['spy_pct']:+.1f}%", "cls": yn(last["spy_ok"])},
             {"k": f"{p['signal']} volatility", "v": f"{last['vol'] * 100:.0f}% a year · caps A3 {p['a_vol_cap']:g}% / R3 {p['r_vol_cap']:g}% · calm line "
              f"{last['vol_q'] * 100:.0f}%", "cls": yn(last["vol"] < float(p["r_vol_cap"]) / 100), "h": "Dips need it at or below the calm line"},
-            {"k": f"Risk-on · XLY ÷ XLP vs SMA{p['risk_ma']} (R3)", "v": f"{last['risk_pct']:+.2f}%", "cls": yn(last["risk_ok"])},
+            {"k": f"Risk-on · XLY ÷ XLP vs SMA{p['risk_ma']} (R3)" + (f" or {p['signal']} ÷ {p['spy']} vs SMA{p['lead_ma']}" if int(p.get("lead_ma") or 0) else ""),
+             "v": f"{last['risk_pct']:+.2f}%" + (f" · {last['lead_pct']:+.2f}%" if int(p.get("lead_ma") or 0) else ""), "cls": yn(last["risk_ok"])},
+            *([{"k": "Dip gate · calm" + (f" or VIX ÷ VIX3M < {float(p['dip_vixc_max']):g}" if float(p.get('dip_vixc_max') or 0) else "")
+                    + (f", VIX < {float(p['dip_vix_cap']):g}" if float(p.get('dip_vix_cap') or 0) else ""),
+                "v": ("open" if last["dip_gate"] else "closed") + (f" · VIX {last['vix']:.1f} · VIX ÷ VIX3M {last['vixc']:.2f}" if "vix" in fr else ""),
+                "cls": yn(last["dip_gate"])}] if vix_on(p) else []),
             {"k": f"IBS · {p['signal']}", "v": f"{last['ibs']:.2f}", "cls": "warn" if last["ibs"] < float(p["dip_ibs_max"]) else "",
              "h": f"Below {p['dip_ibs_max']:g} while calm and a rule is not holding → dip trade"},
             {"k": "Rules", "v": f"A3 {self._part(last, 'a')} · R3 {self._part(last, 'r')} → {pct}% {p['trade']} from the next open",
@@ -335,7 +378,12 @@ class TwoRuleMixStrategy(RegimeStrategy):
             f"Rule R3 holds {p['r_size_pct']:g}% while {p['signal']} > EMA{p['r_ema']}, HYG ÷ IEF > its {p['credit_ma']}-day average, {p['spy']} > SMA{p['spy_ma']}, "
             f"volatility < {p['r_vol_cap']:g}% and XLY ÷ XLP > its {p['risk_ma']}-day average.",
             f"A rule that is not holding buys 100% after {p['signal']} closes with IBS < {p['dip_ibs_max']:g} while calm (volatility at or below its "
-            f"{p['calm_pct']:g}th percentile of {p['calm_lookback']} days); sold on a close above the previous high or after {p['dip_days']} days.",
+            f"{p['calm_pct']:g}th percentile of {p['calm_lookback']} days)"
+            + (f" or while VIX ÷ VIX3M < {float(p['dip_vixc_max']):g}" if float(p.get("dip_vixc_max") or 0) else "")
+            + (f", and never while VIX ≥ {float(p['dip_vix_cap']):g}" if float(p.get("dip_vix_cap") or 0) else "")
+            + f"; sold on a close above the previous high or after {p['dip_days']} days.",
+            *([f"R3's risk-on check also passes while {p['signal']} ÷ {p['spy']} is above its {p['lead_ma']}-day average (small caps leading)."]
+              if int(p.get("lead_ma") or 0) else []),
             "Orders at the next open; cash for the rest."],
             "flow": f"{p['signal']}, {p['spy']}, LQD/HYG ÷ IEF, XLY ÷ XLP daily → {p['trade']} · cash",
             "tv": f"{p['signal']} daily: EMA {p['a_ema']} and {p['r_ema']}; {p['spy']}: SMA {p['spy_ma']}; LQD/IEF, HYG/IEF and XLY/XLP ratio charts with SMA "

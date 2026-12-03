@@ -1,5 +1,5 @@
-<!--{"title": "UWM · Trend + credit + calm dips (A3 + R3)", "group": "The strategies"}-->
-# UWM · Trend + credit + calm dips (A3 + R3)
+<!--{"title": "UWM · Trend + credit + calm dips (R4)", "group": "The strategies"}-->
+# UWM · Trend + credit + calm dips (R4)
 
 This strategy trades **UWM (ProShares Ultra Russell 2000)**, a 2x ETF on US small companies. It reads its signals from **IWM**, the 1x Russell 2000 ETF. UWM has traded since January 2007, so the whole backtest runs on its real prices, not a model.
 
@@ -30,6 +30,29 @@ It runs **two rules** from the UWM research and holds **half of what each one ho
 - **Orders** go out at the next open, 5 lots 1 minute apart. A held position is traded back to its target after a 10-point drift.
 
 Added on 27 Nov 2026 **with no money** and LINE off. You allowed it on Live; run a **Webull test trade of UWM** first (Go-live checklist).
+
+## R4 changes (3 Dec 2026)
+
+Upgraded in place from A3 + R3 (UWM research round 4), so it keeps its money and pool place:
+
+- **Dips in falling fear too:** a dip trade is allowed while IWM is calm **or** while the VIX curve is in contango (**VIX ÷ VIX3M below 0.90**). After a sell-off, fear often falls before volatility does.
+- **Small caps leading:** rule R3's risk-on check passes while XLY ÷ XLP is above its 100-day average **or** while **IWM ÷ SPY** is above its 100-day average (dividend-adjusted).
+- **Left out:** the research's third change, no dips while VIX ≥ 50, was not robust in the bot's own backtest: a cap of 50 made the 2008 fall deeper (−41.7% against −38.1%) while 40 made it smaller (−36.0%). It is a setting (*No dips while VIX at or above*, 0 = off).
+- VIX and VIX3M close at 16:15 New York time; the bot reads them after the stock close, so the last value can be a few minutes early.
+
+Bot backtest, Yahoo prices to 2 Dec 2026, a year / worst fall:
+
+| | 1Y | 2Y | 3Y | 5Y | 10Y | Since 2007 | 2007–2016 |
+|---|---|---|---|---|---|---|---|
+| **R4 (now)** | **+67.9 / −9.0** | +41.9 / −23.5 | +45.1 / −23.9 | +25.7 / −32.6 | **+27.1 / −32.6** | +23.7 / −38.1 | +20.4 / −38.1 |
+| A3 + R3 (before) | +54.7 / −8.4 | +36.2 / −23.5 | +42.4 / −23.9 | +23.9 / −33.3 | +25.1 / −33.3 | +23.4 / −38.1 | +21.8 / −38.1 |
+| Research R4 (with the VIX cap) | +58.9 / −9.0 | +42.2 / −19.9 | +49.7 / −20.2 | +29.9 / −27.7 | +28.6 / −30.1 | +24.4 / −39.5 | +20.2 / −39.5 |
+
+- 10 years at a 0.25% fee: 22.1% (before 20.0%); every order a day late: 20.6% (20.1%).
+- Calendar years ahead: 2016, 2019, 2020, 2021, 2023, 2026; behind: 2007, 2011, 2012, 2013, 2014, 2024. **The gain is mostly the last decade** (small caps leading in 2020–2026); in 2007–2016 it is 1.4 points a year behind.
+- The bot still builds rule R3 below the research (a gap known since 27 Nov), so the research's figures stay higher.
+
+The sections below describe A3 + R3 before the R4 changes.
 
 ## Backtest results
 
