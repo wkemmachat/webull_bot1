@@ -357,11 +357,14 @@ async def strategy_update(sid: str, request: Request, u=Depends(user)):
     b = await body(request)
     if "line_on" in b and notify.line_auto():
         _err(ValueError("LINE alerts are on Automatic (LINE alerts page): they follow the strategy's state and money"))
+    before = (S.row(sid) or {}).get("params")
     try:
         S.update(sid, name=b.get("name"), color=b.get("color"), params=b.get("params"), exec=b.get("exec"),
                  line_on=(1 if b["line_on"] else 0) if "line_on" in b else None)
     except (ValueError, KeyError) as e:
         _err(e)
+    if b.get("params") is not None and (S.row(sid) or {}).get("params") != before:
+        pool.settings_changed(sid)                    # its current signal is not a fresh buy any more
     db.add_event("info", "strategy", f"Strategy updated: {sid}", json.dumps({k: v for k, v in b.items()}), strategy=sid)
     if b.get("params") is not None and md.source() != "csv":
         expected.recheck_if_stale()
@@ -499,6 +502,7 @@ async def pool_action(action: str, request: Request, u=Depends(user)):
     try:
         if action == "settings":
             return pool.set_settings(mode, on_=b.get("on"), slot=b.get("slot_pct"), cap=b.get("cap_pct"), minp=b.get("min_pct"),
+                                     inv=b.get("inv_cap_pct"),
                                      auto_slot=b.get("auto_slot"))
         if action == "members":
             return pool.set_members(mode, list(b.get("members") or []))

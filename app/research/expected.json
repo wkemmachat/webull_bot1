@@ -410,20 +410,20 @@
   },
   "qld_split_2c": {
    "doc": "strategy-qld-split-2c",
-   "reviewed": "2026-11-15",
+   "reviewed": "2026-12-02",
    "expect": {
-    "cagr": 50.6,
-    "maxdd": -21.1,
+    "cagr": 54.3,
+    "maxdd": -24.4,
     "basis": "10 yr, real fee",
     "period": "Oct 2016 – Oct 2026",
-    "note": "The bot's own backtest on Yahoo daily prices at Webull's real fee (0.11% per buy and per sell), Oct 2016 – Oct 2026, cash earning nothing (research \"Strategy research and stress tests\", round 2 QLD split C, 15 Nov 2026). The walk-forward check of the research (rules picked on the past only) made about 33% to 36% a year on QLD over the same kind of period: plan with the haircut."
+    "note": "The bot's own 10-year backtest with the QID bear hedge (simpler trigger), Yahoo prices to 30 Nov 2026, real fee: 54.3% a year, worst fall −24.4% (without the hedge 49.4% / −24.2%). The hedge's gain comes from 2008 and 2022. The research's walk-forward check made about 33% to 36% a year on QLD: plan with the haircut."
    },
    "research": {
-    "source": "Strategy research and stress tests, 15 Nov 2026 · round 2 QLD split C (9 of 11 stress tests)",
+    "source": "QLD research round 2, 1 Dec 2026 · Split 2C + hedge (QQQ < SMA200 trigger)",
     "period": "Nov 2016 – Nov 2026",
-    "cagr": 50.1,
-    "maxdd": -21.0,
-    "bench": "QLD Trend + bear-dip + Vol on the same prices: 44.9% a year, worst fall −28.1%; since 2006 the split 39.3% / −21.6% vs 34.8% / −29.2%; QLD held 32.0% / −63.7%"
+    "cagr": 50.5,
+    "maxdd": -24.5,
+    "bench": "Split 2C without the hedge 49.1% / −24.2%; Strategy 2H 50.3% / −22.8%; since 2007 Split 2C + hedge 43.9% / −24.5%; QLD held 30.3% / −63.7%"
    }
   },
   "rom_split_2c": {
@@ -837,6 +837,7 @@
   "2026-12-01 usd_s1s: added (USD round 2, Strategy 1S): planning 55.7% / −64.4%",
   "2026-12-01 usd_s1plus: added (USD round 2, Strategy 1+): planning 47.3% / −58.0%",
   "2026-12-01 rom_split_2c: upgraded in place to ROM round 5 Strategy 3 (hedge off until a TECS test trade): planning 57.8% / −29.0% (hedge on 64.9% / −30.0%)",
-  "2026-12-01 rom_split_2c: hedge TECS 33% → QID 50% (Webull TH refuses −3x funds); planning unchanged 57.8% / −29.0% (hedge on 63.8% / −30.9%)"
+  "2026-12-01 rom_split_2c: hedge TECS 33% → QID 50% (Webull TH refuses −3x funds); planning unchanged 57.8% / −29.0% (hedge on 63.8% / −30.9%)",
+  "2026-12-02 qld_split_2c: + QID bear hedge (simpler trigger): planning 54.3% / −24.4%"
  ]
 }

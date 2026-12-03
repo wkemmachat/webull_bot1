@@ -484,6 +484,15 @@
     }));
   };
 
+
+  // all bear hedges and short legs together (QID, SSG, …) against the pool's inverse limit (1 Dec 2026)
+  function invLine(pv) {
+    const iv = pv.inverse || { rows: [], value: 0, pct: 0 };
+    if (!iv.rows.length && !pv.inv_cap_pct) return '';
+    const pct = (iv.pct || 0) * 100, near = pv.inv_cap_pct && pct >= pv.inv_cap_pct - 0.5;
+    return `<div class="kv"><span>Inverse funds (hedges)</span><b class="num ${near ? 'warn-t' : ''}">${pct.toFixed(0)}% <span class="muted small" style="font-weight:400">of the pool · limit ${pv.inv_cap_pct}%</span></b></div>
+      ${iv.rows.length ? `<div class="muted tiny" style="margin-top:-4px">${iv.rows.map((r) => U.esc(r.symbol) + ' ' + U.usd(r.value, 0) + ' (' + U.esc(r.who) + ')').join(' · ')}</div>` : ''}`;
+  }
   V.dashPool = async function (el, d, mode, load) {
     const ds = d.dash, b = d.bot, c = ds.check, pv = ds.pool;
     const today = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date());
@@ -506,7 +515,8 @@
             <div class="kv"><span>Real return since start <span class="muted tiny">time-weighted</span></span><b class="num ${U.cls(real)}">${pc(real)}</b></div>
             <div class="kv"><span>Profit since start</span><b class="num ${U.cls(b.pnl)}">${U.sgnUsd(b.pnl, 0)}</b></div>
             <div class="kv"><span>Money put in</span><span class="num">${U.usd(b.net_in, 0)}</span></div>
-            <div class="kv"><span>Since the pool started${ds.since ? ' · ' + U.day(ds.since) : ''}</span><b class="num ${U.cls(c.since_ret)}">${pc(c.since_ret, 2)}</b></div></div></section>
+            <div class="kv"><span>Since the pool started${ds.since ? ' · ' + U.day(ds.since) : ''}</span><b class="num ${U.cls(c.since_ret)}">${pc(c.since_ret, 2)}</b></div>
+            ${invLine(pv)}</div></section>
         ${checkCard(c, pv, ds.since)}
         ${nextCard(d)}
       </div>

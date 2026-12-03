@@ -51,6 +51,8 @@ class SplitMixStrategy(RegimeStrategy):
          "group": "Bear hedge"},
         {"key": "hedge_credit_ma", "label": "Bear hedge: credit weak = LQD ÷ IEF below its SMA (days)", "kind": "int", "default": 100,
          "min": 10, "max": 400, "group": "Bear hedge", "help": "On dividend-adjusted closes"},
+        {"key": "hedge_ma", "label": "Bear hedge: also needs the index below its SMA (days, 0 = no)", "kind": "int", "default": 0,
+         "min": 0, "max": 400, "group": "Bear hedge", "help": "QLD's research: QQQ below its SMA200 as well"},
         {"key": "hedge_trade", "label": "Bear hedge: trade it", "kind": "bool", "default": True, "group": "Bear hedge",
          "help": "Off = the hedge is shown (checks, chart) but not bought; turn on after a test trade of the inverse ETF"},
         {"key": "cash_buffer_pct", "label": "Cash buffer %", "kind": "float", "default": 1.0, "min": 0, "max": 20, "group": "Money"},
@@ -231,6 +233,12 @@ class SplitMixStrategy(RegimeStrategy):
             rma = ratio.rolling(int(p.get("hedge_credit_ma") or 100)).mean()
             cr_pct = ((ratio / rma - 1) * 100).reindex(idx).values
             hsig = (W <= 0.0005).all(axis=1) & ~np.isnan(cr_pct) & (np.nan_to_num(cr_pct, nan=1.0) < 0)
+            hm = int(p.get("hedge_ma") or 0)
+            if hm:                                              # and the index (raw closes) below its SMA
+                sg_ = md.daily_closed(p["signal"], now)
+                sg_ = sg_[~sg_.index.duplicated(keep="last")]["c"].astype(float)
+                below = (sg_ < sg_.rolling(hm).mean()).reindex(idx).fillna(False).values.astype(bool)
+                hsig = hsig & below
         hw = float(p.get("hedge_pct") or 0) / 100 * (1 - self.buffer())
         H = np.where(hsig & self.hedge_live(), hw, 0.0)
         rh = rets(hsym) if hsym and self.hedge_live() else np.zeros(n)

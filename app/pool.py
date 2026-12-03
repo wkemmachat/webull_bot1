@@ -12,6 +12,8 @@ a member strategy gets money only when its buy signal starts a trade, and gives 
   trade ends     target 0 and no shares, no running plan, no open order → all its cash (profit or loss) goes back to the pool
   members        any number; strategies not in the pool are signals only (no new money; a non-member that still holds a
                  trade only sells, on its own signal or at the next open when "sell now" was chosen, then its cash returns)
+  inverse limit  a trade that starts in an inverse ETF (a bear hedge or short leg) gets at most what keeps all inverse ETFs
+                 in the pool under inv_cap_pct of T (default 15%); checked when a trade starts, like the group cap
   fresh buys     a strategy that joins during a trade waits for its next buy (1 Dec 2026): it is funded only after the pool has
                  seen it out once since it joined
   no parking     members (and non-members in a pool mode) do not park in gold or T-bills while out: that money is the pool's
@@ -34,7 +36,7 @@ from . import strategies as S
 
 log = logging.getLogger(__name__)
 
-DEFAULTS = {"on": False, "slot_pct": None, "cap_pct": 25.0, "min_pct": 2.0, "members": {}, "sell_now": []}
+DEFAULTS = {"on": False, "slot_pct": None, "cap_pct": 25.0, "min_pct": 2.0, "inv_cap_pct": 15.0, "members": {}, "sell_now": []}
 SLOT_LO, SLOT_HI, SLOT_K = 10.0, 25.0, 150.0          # suggested slot = 150% ÷ members, kept between 10% and 25%
 NOTE_IN, NOTE_OUT = "pool: trade starts", "pool: trade ended"
 
@@ -177,14 +179,19 @@ def _busy(mode, sid) -> bool:
                        (mode, sid)))
 
 
+def is_inverse(sym) -> bool:
+    """An inverse ETF (a bear hedge or short leg: QID, SSG, …): leverage below 0 in What your money is in."""
+    return exposure.KNOWN.get((sym or "").upper(), (None, 1))[1] < 0
+
+
 def totals(mode: str, prices: dict | None = None) -> dict:
-    """T, the pool's free cash and each strategy's value (shares + cash) in this mode."""
+    """T, the pool's free cash and each strategy's value (shares + cash) in this mode; inv = what each holds in inverse ETFs."""
     L = ledger.all_for(mode)
     syms = set()
     for r in L.values():
         syms |= set(r["holdings"])
     prices = prices if prices is not None else (md.prices(syms) if syms else {})
-    vals = {}
+    vals, inv = {}, {}
     for sid, r in L.items():
         v = r["cash"]
         for sym, q in r["holdings"].items():
@@ -192,10 +199,12 @@ def totals(mode: str, prices: dict | None = None) -> dict:
             if px is None:
                 px = (r["costs"].get(sym) or 0) / q if q else 0
             v += q * px
+            if is_inverse(sym) and q > 0:
+                inv[(sid, sym)] = q * px
         if abs(v) > 0.005 or r["holdings"]:
             vals[sid] = v
     free = ledger.pool_cash(mode)
-    return {"T": free + sum(vals.values()), "free": free, "values": vals, "ledger": L}
+    return {"T": free + sum(vals.values()), "free": free, "values": vals, "ledger": L, "inv": inv}
 
 
 # ---------------------------------------------------------------- the step (each check, before plans are built)
@@ -254,6 +263,8 @@ def _step(mode, c, evs, now, fresh) -> dict:
         _save(mode, c)
         return out
     slot, cap, mn = slot_pct(c) / 100, float(c["cap_pct"]) / 100, float(c["min_pct"]) / 100
+    icap = float(c.get("inv_cap_pct") or 100) / 100
+    ival = sum(tot["inv"].values())                       # all bear hedges and short legs together
     gval = {}
     for sid, v in tot["values"].items():
         s = S.get(sid)
@@ -279,30 +290,53 @@ def _step(mode, c, evs, now, fresh) -> dict:
         g = group_of(s)
         room = max(0.0, cap * T - gval.get(g, 0.0))
         b = min(slot * T, room)
-        want[sid] = (s, b, b < slot * T - 0.5)
+        why = "group cap" if b < slot * T - 0.5 else ""
+        tw = strip_parking(s, ev.get("target")) or {}
+        iw = sum(float(w) for x, w in tw.items() if is_inverse(x))
+        if iw > 0:                                         # a trade that starts in an inverse ETF: the pool's inverse limit
+            b_inv = max(0.0, icap * T - ival) / iw
+            if b_inv < b - 0.5:
+                b, why = b_inv, "inverse limit"
+            ival += b * iw
+        want[sid] = (s, b, why)
         gval[g] = gval.get(g, 0.0) + b
     need = sum(b for _, b, _ in want.values())
     k = min(1.0, free / need) if need > 0 else 1.0
     for sid, (s, b, capped) in want.items():
         amt = min(math.floor(b * k * 100) / 100, math.floor(free * 100) / 100)     # cents, never more than is left
         if amt < mn * T or amt < 1:
-            why = "group cap" if capped and b < mn * T else "free cash"
+            why = capped if capped and b < mn * T else "free cash"
             st = db.get_state(f"poolwait:{mode}:{sid}") or {}
             db.set_state(f"poolwait:{mode}:{sid}", {"since": st.get("since") or int(time.time()), "free": round(free, 2), "why": why})
             out["waiting"].append(sid)
             continue
         db.set_state(f"poolwait:{mode}:{sid}", None)
-        ledger.add_money(mode, sid, amt, note=NOTE_IN + (" (group cap)" if capped else "") + (" (shared cash)" if k < 1 else ""),
+        ledger.add_money(mode, sid, amt, note=NOTE_IN + (f" ({capped})" if capped else "") + (" (shared cash)" if k < 1 else ""),
                          invest="now")
         ledger.set_applied_target(mode, sid, None)
         db.set_state(f"pooltrade:{mode}:{sid}", {"t": int(time.time()), "amount": amt, "slot": round(slot * T, 2),
-                                                 "capped": capped, "shared": k < 1})
+                                                 "capped": bool(capped), "why": capped, "shared": k < 1})
         db.add_event("info", "money", f"{s.name}: ${amt:,.2f} from the pool for its trade",
-                     f"{slot * 100:g}% of the pool ${T:,.2f}" + (" · cut to the group cap" if capped else "")
+                     f"{slot * 100:g}% of the pool ${T:,.2f}" + (f" · cut to the {capped}" if capped else "")
                      + (" · free cash shared" if k < 1 else ""), strategy=sid, mode=mode)
         out["funded"].append((sid, amt))
         free -= amt
     _save(mode, c)
+    return out
+
+
+def settings_changed(sid: str) -> list:
+    """A strategy's rules changed (Parameters saved, or a new default moved in): in each pool it is a member of, its current
+    signal no longer counts as fresh, so it waits until it is out once, then its next buy (1 Dec 2026). A trade it is already in
+    keeps its money. Returns the modes where it now waits."""
+    out = []
+    for mode in ("paper", "test", "live"):
+        c = cfg(mode)
+        m = c["members"].get(sid)
+        if m and m.get("ready"):
+            m["ready"] = None
+            _save(mode, c)
+            out.append(mode)
     return out
 
 
@@ -338,7 +372,7 @@ def set_members(mode: str, sids: list) -> dict:
     return view(mode)
 
 
-def set_settings(mode: str, on_=None, slot=None, cap=None, minp=None, auto_slot=None) -> dict:
+def set_settings(mode: str, on_=None, slot=None, cap=None, minp=None, auto_slot=None, inv=None) -> dict:
     c = cfg(mode)
     if slot is not None:
         v = float(slot)
@@ -357,6 +391,11 @@ def set_settings(mode: str, on_=None, slot=None, cap=None, minp=None, auto_slot=
         if not 0 <= v <= 50:
             raise ValueError("Smallest trade: 0 to 50% of the pool")
         c["min_pct"] = v
+    if inv is not None:
+        v = float(inv)
+        if not 0 <= v <= 100:
+            raise ValueError("Inverse funds limit: 0 to 100% of the pool")
+        c["inv_cap_pct"] = v
     if on_ is not None:
         if on_ and not c["members"]:
             raise ValueError("Choose the pool members first")
@@ -446,12 +485,12 @@ def view(mode: str) -> dict:
             elif in_trade and not H:
                 status = ("ok", "Has its money · buys at the next open") if tgt else ("", "Trade ended · money back at the next check")
             elif in_trade:
-                status = ("info", "In a trade · group cap") if pt.get("capped") else ("ok", "In a trade · partial") if pt.get("shared") else \
-                    ("ok", "In a trade")
+                status = ("info", "In a trade · " + (pt.get("why") or "group cap")) if pt.get("capped") else \
+                    ("ok", "In a trade · partial") if pt.get("shared") else ("ok", "In a trade")
             elif tgt and not m.get("ready"):
                 status = ("", "Waits for a fresh buy · in since " + _day(st.get("signal_time")))
             elif wait and tgt:
-                status = ("warn", "Signal · waits for money")
+                status = ("warn", "Signal · waits for money" + (" (inverse limit)" if wait.get("why") == "inverse limit" else ""))
             elif tgt:
                 status = ("info", "Signal · buys at the next check")
             else:
@@ -480,10 +519,16 @@ def view(mode: str) -> dict:
         gr["pct"] = gr["value"] / T if T > 0 else 0.0
         gr["who"] = list(dict.fromkeys(gr["who"]))
     in_trades = sum(tot["values"].values())
+    names = {s.id: s.name.split(" · ")[0] for s in S.all_instances()}
+    inv_rows = [{"symbol": sym, "strategy": sid, "who": names.get(sid, sid), "value": round(v, 2)}
+                for (sid, sym), v in sorted(tot["inv"].items(), key=lambda kv: -kv[1])]
+    inv_total = sum(r["value"] for r in inv_rows)
     return {"mode": mode, "on": bool(c.get("on")), "slot_pct": slot, "slot_auto": not c.get("slot_pct"),
             "suggested_slot": suggested_slot(len(c["members"])), "cap_pct": float(c["cap_pct"]), "min_pct": float(c["min_pct"]),
             "total": round(T, 2), "free": round(free, 2), "in_trades": round(in_trades, 2), "slot_usd": round(slot / 100 * T, 2),
             "cap_usd": round(float(c["cap_pct"]) / 100 * T, 2), "min_usd": round(float(c["min_pct"]) / 100 * T, 2),
+            "inv_cap_pct": float(c.get("inv_cap_pct") or 0), "inverse": {"rows": inv_rows, "value": round(inv_total, 2),
+                                                                         "pct": (inv_total / T) if T > 0 else 0.0},
             "members": members, "outside": sorted(outside, key=lambda r: (not r["leaving"], r["name"])),
             "groups": sorted(groups.values(), key=lambda g: -g["value"]), "waiting": [m for m in members if m["status"][1].startswith("Signal · waits")],
             "needs_test": mode == "live", "alerts": _alerts(mode)}

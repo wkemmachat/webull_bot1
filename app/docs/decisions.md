@@ -1,6 +1,11 @@
 <!--{"title": "Design decisions", "group": "Help"}-->
 # Design decisions (October 2026)
 
+- **QLD Split 2C + bear hedge, a 15% inverse limit, fresh signals after a settings change** (2 Dec 2026, your request): QLD Split 2C
+  holds 33% QID after a close where no leg holds QLD and credit is weak ([page](#/docs/strategy-qld-split-2c); bot backtest
+  10 years 54.3% / −24.4% vs 49.4% / −24.2% without). The pool now limits all inverse ETFs together (bear hedges, short legs)
+  to 15% of the pool, checked when a trade starts (Money → pool settings). And when a strategy's settings change, its
+  current signal no longer counts as fresh in the pool: it waits until it is out once, like a new member.
 - **ROM hedge: QID instead of TECS** (1 Dec 2026): Webull Thailand refused the TECS test trade (OPENAPI_LEVER_REVERSE_ETF_LIMIT:
   this account may trade only −2x, −1x and 2x leveraged and inverse ETFs). The hedge now holds QID (−2x Nasdaq-100, about
   $490M a day) at 50% of the money, the same −1x exposure as TECS at a third; still switched off until a QID test trade.

@@ -1,11 +1,33 @@
-<!--{"title": "QLD · Split 2C (3 strategies, a third each)", "group": "The strategies"}-->
-# QLD · Split 2C (3 strategies, a third each)
+<!--{"title": "QLD · Split 2C + bear hedge (3 strategies, a third each)", "group": "The strategies"}-->
+# QLD · Split 2C + bear hedge (3 strategies, a third each)
 
 Trades **QLD (ProShares Ultra QQQ, 2x Nasdaq-100)** from **QQQ**, like [QLD Trend + bear-dip + Vol](#/docs/strategy-qld-tbdv). The difference is that the money is **split into three legs, a third each**. Each leg is a complete strategy with its own rules, and when a leg is out its third parks half in GLD and half in cash. The share in QLD is the sum of the legs that are in, each sized by its own rule. It moves in steps of about a third.
 
 This is **split C of round 2** of the research *Strategy research and stress tests* (15 Nov 2026), the best QLD pick after three rounds. Over 10 years it kept almost all of the best single rule's return, and its worst fall was −21% instead of −28%. It passed 9 of 11 stress tests against the bot's best QLD strategy. Round 3 found nothing that clearly beat it.
 
 Added on 15 Nov 2026 **with no money**. It trades only after you move money to it (Money → Move), and its LINE alerts start off: turn LINE on in the strategy when you give it money.
+
+## Bear hedge (added 2 Dec 2026)
+
+- **On** after a close where **no leg holds QLD** and **LQD ÷ IEF** (dividend-adjusted) is **below its 100-day average**: buy **QID (ProShares UltraShort QQQ, −2x Nasdaq-100) with 33% of the money** at the next open. The legs' gold parking stays.
+- **Off** at the next open after a close where a leg buys QLD or credit is OK again.
+- From the QLD research round 2 (1 Dec 2026). The research's trigger also needed QQQ below its SMA200; the bot uses the simpler trigger, as for ROM, because it did better in every window of the bot's own backtest.
+- In the pool: the hedge counts toward the **inverse funds limit** (15% of the pool for all hedges and short legs together), and after this change QLD **waits for a fresh signal**: the hedge that has been on since 23 Nov is not bought; QLD's next trade is.
+
+The bot's own backtest on Yahoo daily prices to 30 Nov 2026 (decide at the close, next open, Webull's fee 0.11% a side; QID before Jul 2006 is −2 × QQQ less fees). Return a year / worst fall:
+
+| | 1Y | 2Y | 3Y | 5Y | 10Y | Since 2007 | 2007–2016 |
+|---|---|---|---|---|---|---|---|
+| **With the hedge** | −3.8 / −24.4 | +24.3 / −24.4 | +35.3 / −24.4 | +46.6 / −24.4 | **+54.3 / −24.4** | +46.0 / −24.6 | +38.2 / −24.6 |
+| Research trigger (QQQ < SMA200 too) | −4.9 / −25.2 | +22.0 / −25.2 | +34.5 / −25.2 | +44.3 / −25.2 | +50.8 / −25.2 | +43.9 / −25.2 | +37.4 / −23.7 |
+| Without the hedge (before 2 Dec) | −4.5 / −24.2 | +21.9 / −24.2 | +34.5 / −24.2 | +39.1 / −24.2 | +49.4 / −24.2 | +40.2 / −24.2 | +31.6 / −21.6 |
+
+- 10 years with a 0.25% fee a side: 48.0% (without the hedge 44.5%); every order a day late: 38.6% (37.6%).
+- By year, with / without: 2008 +131 / +35, 2020 +115 / +122, 2022 +64 / +24, 2026 to 30 Nov −4 / −5.
+- **It is insurance, not a steady edge.** The gain comes from bear markets (2008, 2022); in ordinary years the hedge costs a little (2020 −7 points). It needs next-open fills.
+- ROM's hedge (QID) and USD 1S's short leg (SSG) are the same bet: tech and chips falling while credit is weak. The pool's inverse limit keeps them together under 15%.
+
+The sections below describe the three legs; their figures are from before the hedge.
 
 ## The three legs
 

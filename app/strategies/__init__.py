@@ -115,8 +115,11 @@ DEFAULTS = [
       "dip_ibs_symbol": "SMH", "rebalance_legs": "yearly"}, {}),
     # 15 Nov 2026 "Strategy research and stress tests", round 2 QLD split C: a third each in QLD-A (EMA100 trend + calm + dips),
     # QLD-B (IBD or SMA200 trend + calm, vol 60%) and QLD-C (IBD trend + calm, vol 40%), rebalanced once a year. Added with no money.
-    ("qld_split_2c", "split_mix", "QLD · Split 2C (3 strategies, a third each)", "#2F9E44",
-     {"signal": "QQQ", "trade": "QLD", "rebalance_legs": "yearly", "legs": json.dumps(QLD_2C_LEGS)}, {}),
+    # 2 Dec 2026: + bear hedge (QLD research round 2; the simpler trigger as for ROM): 33% QID after a close where every leg holds
+    # no QLD and LQD ÷ IEF is below its SMA100. Same id: keeps its money and pool place.
+    ("qld_split_2c", "split_mix", "QLD · Split 2C + bear hedge (3 strategies, a third each)", "#2F9E44",
+     {"signal": "QQQ", "trade": "QLD", "rebalance_legs": "yearly", "legs": json.dumps(QLD_2C_LEGS), "hedge_symbol": "QID",
+      "hedge_pct": 33.33, "hedge_credit_ma": 100, "hedge_ma": 0, "hedge_trade": True}, {}),
     # 15 Nov 2026 round 2 ROM split C (67% A + 33% B); upgraded in place on 1 Dec 2026 to ROM research round 5 Strategy 3 (A, B,
     # C in thirds + bear hedge, QID at 50% since Webull TH refuses TECS; not traded until a QID test trade). Same id: keeps its
     # money and pool place.
@@ -283,6 +286,8 @@ UPGRADES = [
      {"trade": "CWEB", "signal": "KWEB", "gate": "FXI", "hk_index": "^HSI", "don_entry": 20, "don_exit": 15, "gate_ma": 200,
       "target_vol_pct": 30.0, "vol_days": 20, "size_band_pct": 20.0, "trail_pct": 15.0, "big_drop_pct": 3.0, "tp_pct": 4.0,
       "small_drop_pct": 1.75, "small_size_pct": 40.0, "small_limit_pct": 1.0, "cash_buffer_pct": 1.0, "rebalance_band_pct": 5.0}),
+    # 2 Dec 2026: QLD Split 2C + QID bear hedge (QLD research round 2, simpler trigger).
+    ("qld_hedge_2026_12", "qld_split_2c", {"signal": "QQQ", "trade": "QLD", "rebalance_legs": "yearly", "legs": json.dumps(QLD_2C_LEGS)}),
     # 1 Dec 2026: ROM Strategy 3 hedge TECS 33% → QID 50% (Webull TH refused TECS: −3x not allowed on this account).
     ("rom_qid_2026_12", "rom_split_2c", {"signal": "IYW", "trade": "ROM", "rebalance_legs": "yearly", "legs": json.dumps(ROM_S3_LEGS),
                                          "hedge_symbol": "TECS", "hedge_pct": 33.33, "hedge_credit_ma": 100, "hedge_trade": False}),
@@ -301,6 +306,8 @@ UPGRADE_WHY = {"cash_parking_2026_10": "Parks in cash instead of BIL (each BIL r
                "ram_a2_2026_12": "A2 (RAM research round 3): dip buys only while MU and SMH are up over 126 days",
                "rom_s3_2026_12": "Strategy 3 (ROM research round 5): three rule sets in thirds (new: IYW Supertrend 30×5 + calm) and a "
                                  "QID bear hedge, shown but not traded until you switch it on after a QID test trade",
+               "qld_hedge_2026_12": "Bear hedge added (QLD research round 2): 33% QID after a close where no leg holds QLD and credit "
+                                    "is weak (LQD ÷ IEF below its SMA100); waits for a fresh signal in the pool",
                "rom_qid_2026_12": "Bear hedge in QID (−2x Nasdaq-100) at 50% instead of TECS (−3x) at 33%: Webull Thailand allows at "
                                  "most −2x funds on this account; still switched off until a QID test trade"}
 # The default name that goes with the old settings: renamed with the upgrade (a name you changed is kept).
@@ -308,7 +315,8 @@ UPGRADE_NAMES = {"aibu_s2ppp_2026_11": "AIBU · Breakout + calm + fast stop + di
                  "chau_s5_2026_11": "CHAU · Half trend + half dip, yuan filter (S4)",
                  "cweb_pick5_2026_11": "CWEB · Trend + Hang Seng crash buys",
                  "ram_a2_2026_12": "RAM · Momentum + calm + one-day dips",
-                 "rom_s3_2026_12": "ROM · Split 2C (today's best 67% + ROC252 & credit 33%)"}
+                 "rom_s3_2026_12": "ROM · Split 2C (today's best 67% + ROC252 & credit 33%)",
+                 "qld_hedge_2026_12": "QLD · Split 2C (3 strategies, a third each)"}
 # Added with LINE alerts off: they hold no money until you move some to them (turn LINE on in the strategy when you do).
 QUIET_DEFAULTS = {"usd_smh_ibs", "rom_vol_ibs", "gold_trend_calm", "silver_gold_ok", "silver_lead_1x", "ddm_calm_guard",
                   "sso_calm_guard", "rxl_calm_guard", "usd_trend_split", "qld_split_2c",
@@ -373,6 +381,11 @@ def upgrade_defaults() -> list:
                      UPGRADE_WHY.get(key, "Lower-cost version (Webull fee 0.107% per trade)") + ": " + ", ".join(f"{k} → {v if v != '' else 'cash'}" for k, v in changes.items()),
                      strategy=sid)
         moved.append(sid)
+        try:
+            from .. import pool
+            pool.settings_changed(sid)                 # new rules: its current signal is not a fresh buy
+        except Exception:                              # noqa: BLE001  (no pool yet, e.g. a fresh install)
+            pass
     db.set_state("upgrades_done", sorted(seen))
     return moved
 

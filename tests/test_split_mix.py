@@ -16,7 +16,7 @@ def default(sid):
     return dict(S.DEFAULTS[[d[0] for d in S.DEFAULTS].index(sid)][4])
 
 
-P = default("qld_split_2c")
+P = {k: v for k, v in default("qld_split_2c").items() if not k.startswith("hedge_")}   # the legs alone (the hedge has its own test)
 
 
 def make(params=None):
@@ -143,8 +143,34 @@ def test_default_added_quietly(clean):
     assert r and r["type"] == "split_mix"
     assert "qld_split_2c" in S.QUIET_DEFAULTS
     st = S.get("qld_split_2c")
-    assert set(st.trade_symbols()) == {"QLD", "GLD"} and set(st.read_symbols()) == {"QQQ", "QLD"}
+    assert set(st.trade_symbols()) == {"QLD", "GLD", "QID"} and set(st.read_symbols()) == {"QQQ", "QLD", "QID", "LQD", "IEF"}
     assert st.legs()[1].params["ibd_expire_pct"] == 5.0
     from app import backtest
     out = backtest.run("qld_split_2c")
     assert out.get("ok") is not False and "MAX" in out["stats"]
+
+
+def test_qld_default_has_the_qid_hedge_and_waits_for_a_fresh_signal(clean):
+    """2 Dec 2026: QLD Split 2C + 33% QID when no leg holds QLD and credit is weak (simpler trigger); an upgrade or a
+    settings change makes a pool member wait for a fresh signal."""
+    from app import db, pool
+    d = default("qld_split_2c")
+    assert d["hedge_symbol"] == "QID" and d["hedge_pct"] == 33.33 and d["hedge_ma"] == 0 and d["hedge_trade"] is True
+    old = {"signal": "QQQ", "trade": "QLD", "rebalance_legs": "yearly", "legs": json.dumps(S.QLD_2C_LEGS)}
+    db.run("UPDATE strategies SET params=?, name=? WHERE id='qld_split_2c'", (json.dumps(old), "QLD · Split 2C (3 strategies, a third each)"))
+    pool.set_members("paper", ["qld_split_2c"])
+    c = pool.cfg("paper"); c["members"]["qld_split_2c"]["ready"] = 1; pool._save("paper", c)
+    db.set_state("upgrades_done", [x for x in (db.get_state("upgrades_done") or []) if not x.startswith("qld_hedge_2026_12")])
+    assert "qld_split_2c" in S.upgrade_defaults()
+    r = S.row("qld_split_2c")
+    assert r["name"].startswith("QLD · Split 2C + bear hedge") and r["params"]["hedge_symbol"] == "QID"
+    assert not pool.cfg("paper")["members"]["qld_split_2c"].get("ready")
+    st = S.get("qld_split_2c")
+    assert set(st.trade_symbols()) >= {"QLD", "GLD", "QID"}
+    fr = st.frame(NOW)
+    W = fr[[f"l{k}_w" for k in (1, 2, 3)]].values
+    assert not (fr["hedge_sig"].values & (W > 0.0005).any(axis=1)).any()
+    # with the SMA test on, the hedge is a subset of the simpler one
+    st2 = S.TYPES["split_mix"]({"id": "t_h", "name": "h", "params": {**d, "hedge_ma": 200}})
+    f2 = st2.frame(NOW)
+    assert not (f2["hedge_sig"].values & ~fr["hedge_sig"].values).any()

@@ -300,3 +300,33 @@ def test_a_member_that_joins_during_a_trade_waits_for_a_fresh_buy(clean):
     assert out["funded"] and _cash("qld_split_2c") == 15_000.0
     pool.set_members(MODE, ["qld_split_2c", "rom_split_2c"])                # adding another member keeps this one ready
     assert pool.cfg(MODE)["members"]["qld_split_2c"].get("ready") and not pool.cfg(MODE)["members"]["rom_split_2c"].get("ready")
+
+
+def test_inverse_funds_limit_cuts_a_hedge_that_would_go_over(clean):
+    """2 Dec 2026: all bear hedges and short legs together are kept under the pool's inverse limit when a trade starts."""
+    _reset()
+    _on(["rom_split_2c", "qld_split_2c", "ddm_calm_guard"])
+    pool.set_settings(MODE, inv=10.0)
+    evs = {"rom_split_2c": (S.get("rom_split_2c"), _ev({"QID": 0.495})),       # hedge: half in QID
+           "qld_split_2c": (S.get("qld_split_2c"), _ev({"QID": 0.33})),        # hedge: a third in QID
+           "ddm_calm_guard": (S.get("ddm_calm_guard"), _ev({"DDM": 0.99}))}     # an ordinary trade: not limited
+    out = pool.step(MODE, evs, NOW)
+    assert _cash("rom_split_2c") == 15_000.0                                   # 7,425 in QID: under 10,000
+    assert abs(_cash("qld_split_2c") - (10_000 - 7_425) / 0.33) < 0.02          # what is left of the limit ÷ its QID share
+    assert _cash("ddm_calm_guard") == 15_000.0
+    assert db.get_state(f"pooltrade:{MODE}:qld_split_2c")["why"] == "inverse limit"
+    v = pool.view(MODE)
+    assert v["inv_cap_pct"] == 10.0 and "inverse" in v
+    assert v["inverse"]["value"] == 0 and v["inverse"]["rows"] == []           # nothing bought yet: cash only
+    with pytest.raises(ValueError):
+        pool.set_settings(MODE, inv=120)
+
+
+def test_inverse_held_counts_and_a_settings_change_waits_for_a_fresh_signal(clean):
+    _reset()
+    _on(["qld_split_2c"])
+    assert pool.is_inverse("QID") and pool.is_inverse("SSG") and not pool.is_inverse("QLD")
+    assert pool.cfg(MODE)["inv_cap_pct"] == 15.0
+    assert pool.settings_changed("qld_split_2c") == [MODE]
+    out = pool.step(MODE, {"qld_split_2c": (S.get("qld_split_2c"), _ev({"QID": 0.33}))}, NOW)
+    assert not out["funded"] and _cash("qld_split_2c") == 0                   # its signal is from before the change

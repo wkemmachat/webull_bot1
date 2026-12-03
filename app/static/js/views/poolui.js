@@ -37,10 +37,11 @@
       <td class="r"><button class="btn s" data-pool-add="${r.id}">${r.leaving ? 'Stay in pool' : '+ Add to pool'}</button></td></tr>`).join('');
     return `<section class="card col" style="gap:14px"><div class="row sb" style="flex-wrap:wrap;gap:8px"><h2 class="h2">Strategy pool · ${p.members.length} member${p.members.length === 1 ? '' : 's'}</h2>
         <span class="muted small">Trades are funded first come, first served; open trades are never cut to make room. <a href="#/docs/pool">How it works →</a></span></div>
-      <div class="flow" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+      <div class="flow" style="grid-template-columns:repeat(4,minmax(0,1fr))">
         ${tile('Trade size', p.slot_pct + '%', p.slot_usd, `Each new trade gets ${p.slot_pct}% of the pool. ${p.slot_auto ? 'Suggested' : `Suggested for ${p.members.length} members: ${p.suggested_slot}%`} (150% ÷ members, 10–25%).`)}
         ${tile('Group cap', p.cap_pct + '%', p.cap_usd, 'Strategies on the same market (groups of What your money is in) hold at most this together.')}
-        ${tile('Smallest trade', p.min_pct + '%', p.min_usd, 'With less free cash than this, a signal waits for money instead of buying a tiny amount.')}</div>
+        ${tile('Smallest trade', p.min_pct + '%', p.min_usd, 'With less free cash than this, a signal waits for money instead of buying a tiny amount.')}
+        ${tile('Inverse funds', ((p.inverse || {}).pct * 100 || 0).toFixed(1) + '% of ' + p.inv_cap_pct + '%', (p.inverse || {}).value || 0, 'All bear hedges and short legs together (QID, SSG, …): ' + (((p.inverse || {}).rows || []).map((r) => r.symbol + ' ' + usd0(r.value) + ' (' + r.who + ')').join(' · ') || 'none now'))}</div>
       ${waits}
       <div class="idlebox card" style="padding:14px 16px" id="pool-exp"><div class="muted small">Expected return of this mix: loading…</div></div></section>
     <section class="card"><div class="row sb" style="margin-bottom:8px"><h2 class="h2">Money by group</h2><span class="muted small">Black line = group cap ${p.cap_pct}%</span></div>${groups}</section>
@@ -196,6 +197,8 @@
         <div class="muted small" id="ps-cap-t" style="margin-top:4px"></div></div>
       <div><div class="row sb"><b>Smallest trade</b><span class="row" style="gap:8px">${inp('ps-min', p.min_pct)}<span class="muted">% of the pool</span></span></div>
         <div class="muted small" id="ps-min-t" style="margin-top:4px"></div></div>
+      <div><div class="row sb"><b>Inverse funds limit</b><span class="row" style="gap:8px">${inp('ps-inv', p.inv_cap_pct)}<span class="muted">% of the pool</span></span></div>
+        <div class="muted small" id="ps-inv-t" style="margin-top:4px"></div></div>
       <div class="note"><b>How the money moves</b><br>• A new buy signal takes the trade size, or the free cash if less (never below the smallest trade; signals starting together share it).<br>• Open trades keep their money and their own profit or loss; nothing is cut to make room.<br>• When a trade ends, the money (with its profit or loss) goes back to the pool.<br>• New money you allocate goes to the pool: the next trades get the bigger size, and signals waiting for money buy at the next check.<br>• Members don't park in gold or T-bills while out: that money stays in the pool for other signals.<br>• Strategies not in the pool only sell; their money comes back when they hold nothing.</div>
       ${alertsBox(p.alerts)}
       <div class="idlebox card" style="padding:12px 14px" id="ps-exp"></div>
@@ -212,6 +215,8 @@
           q('#ps-slot-t').innerHTML = `= <b class="num">${usd0(T * slot / 100)}</b> per new trade now.`;
           q('#ps-cap-t').innerHTML = `= <b class="num">${usd0(T * cap / 100)}</b> per group. 25% had the best return for its risk in the research.`;
           q('#ps-min-t').innerHTML = `= <b class="num">${usd0(T * mn / 100)}</b>.`;
+          const iv = +q('#ps-inv').value || 0;
+          q('#ps-inv-t').innerHTML = `= <b class="num">${usd0(T * iv / 100)}</b> in all bear hedges and short legs together (QID, SSG, …); now ${((p.inverse || {}).pct * 100 || 0).toFixed(1)}%. A hedge that would go over it gets what is left.`;
           q('#ps-on').classList.toggle('on', on);
           q('#ps-on-t').innerHTML = on ? 'On: members get money when a trade starts; everything else is signals only. Turning it on sells nothing except gold or T-bills members hold while out; cash of non-members goes back to the pool, and their open trades finish first.'
             : 'Off: money per strategy as before (Add money / Withdraw). Turning it off keeps every open trade\'s money with its strategy; free pool cash stays bot unassigned.';
@@ -219,14 +224,14 @@
           timer = setTimeout(() => V.poolExpected(q('#ps-exp'), { mode, slot_pct: slot, cap_pct: cap, min_pct: mn }, true), 400);
         };
         q('#ps-on').onclick = () => { on = !on; upd(); };
-        ['#ps-slot', '#ps-cap', '#ps-min'].forEach((s) => q(s).addEventListener('input', upd));
+        ['#ps-slot', '#ps-cap', '#ps-min', '#ps-inv'].forEach((s) => q(s).addEventListener('input', upd));
         q('#ps-auto').addEventListener('change', upd);
         upd();
         q('#ps-c').onclick = close;
         U.on(box, '[data-al-line]', 'click', (e, b) => { const on2 = !b.classList.contains('ok'); b.classList.toggle('ok', on2); b.textContent = on2 ? 'LINE on' : 'LINE off'; b.setAttribute('aria-pressed', on2); });
         q('#ps-go').onclick = (ev) => U.busy(ev.target, async () => {
           const auto = q('#ps-auto').checked;
-          await U.api('/api/pool/settings', { body: { mode, on, auto_slot: auto, slot_pct: auto ? null : +q('#ps-slot').value, cap_pct: +q('#ps-cap').value, min_pct: +q('#ps-min').value } });
+          await U.api('/api/pool/settings', { body: { mode, on, auto_slot: auto, slot_pct: auto ? null : +q('#ps-slot').value, cap_pct: +q('#ps-cap').value, min_pct: +q('#ps-min').value, inv_cap_pct: +q('#ps-inv').value } });
           if (p.alerts) {
             const line = {};
             box.querySelectorAll('[data-al-line]').forEach((b) => { line[b.dataset.alLine] = b.classList.contains('ok'); });
