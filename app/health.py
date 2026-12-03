@@ -318,9 +318,12 @@ def run(now=None, send=True):
               "Open Orders to see the plan; the bot retried automatically." if rej else "", "#/orders")
         ret = db.rows("SELECT o.strategy, o.symbol, o.side, o.lot, o.retry FROM orders o WHERE o.mode=? AND o.retry>0 AND o.updated_at>=?",
                       (mode, since))
-        _item(items, f"retries_{mode}", label, f"{label}: lots filled without retries", "warn" if ret else "ok",
-              (f"{len(ret)} lot(s) needed a retry, e.g. {ret[0]['side']} {ret[0]['symbol']} lot {ret[0]['lot']}" if ret else "Every lot filled first time."),
-              "Nothing urgent. If it repeats, use fewer, larger lots or a wider limit offset in Execution." if ret else "", "#/orders")
+        n_lots = db.one("SELECT COUNT(*) n FROM orders WHERE mode=? AND status='filled' AND updated_at>=?", (mode, since))["n"]
+        many = len(ret) >= 3 and len(ret) > 0.25 * max(n_lots, 1)     # a retry now and then is normal at the open
+        _item(items, f"retries_{mode}", label, f"{label}: lots filled without retries", "warn" if many else "ok",
+              (f"{len(ret)} of {n_lots} lot(s) needed a retry, e.g. {ret[0]['side']} {ret[0]['symbol']} lot {ret[0]['lot']}"
+               + ("" if many else " (normal: the price moved, the bot re-priced and it filled)") if ret else "Every lot filled first time."),
+              "If it repeats, use fewer, larger lots or a wider limit offset in Execution." if many else "", "#/orders")
         stuck = db.rows("SELECT id, symbol FROM orders WHERE mode=? AND status IN ('sending','submitted','unknown') AND submitted_at < ?",
                         (mode, int(time.time()) - 45 * 60))
         _item(items, f"stuck_{mode}", label, f"{label}: no stuck orders", "error" if stuck else "ok",

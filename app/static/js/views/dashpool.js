@@ -221,8 +221,8 @@
     }
     (a.worst || []).forEach((w) => {
       out.push(`<div class="note fx warn" style="align-items:center" role="status"><div style="flex:1;min-width:0"><b>${U.esc(w.name)}: past its backtest's worst fall</b>
-        <div class="small">${w.depth}% from its high; its worst fall in ${w.years >= 10 ? '10' : w.years} years of backtest was ${w.worst}%. Worth a look: keep it, or take it out of the pool (its open trade finishes first).</div></div>
-        <a class="btn s" href="#/strategies/${U.esc(w.id)}" style="white-space:nowrap">Open strategy</a>${pv.members.some((m) => m.id === w.id) ? btn('rm', 'Take it out…').replace('data-pa="rm"', `data-pa="rm" data-sid="${U.esc(w.id)}"`) : ''}</div>`);
+        <div class="small">${w.depth}% from its high; its worst fall in ${w.years >= 10 ? '10' : w.years} years of backtest was ${w.worst}%.${w.kept_at != null ? ` You kept it at ${w.kept_at}%; it has fallen 5 points more.` : ''} Worth a look: keep it, or take it out of the pool (its open trade finishes first).</div></div>
+        <a class="btn s" href="#/strategies/${U.esc(w.id)}" style="white-space:nowrap">Open strategy</a>${pv.members.some((m) => m.id === w.id) ? btn('keep', 'Keep it').replace('data-pa="keep"', `data-pa="keep" data-sid="${U.esc(w.id)}" title="Hide this until it falls 5 points further"`) + btn('rm', 'Take it out…').replace('data-pa="rm"', `data-pa="rm" data-sid="${U.esc(w.id)}"`) : ''}</div>`);
     });
     return out.length ? `<div class="col" style="gap:12px">${out.join('')}</div>` : '';
   }
@@ -544,6 +544,7 @@
       else if (k === 'why') { e.preventDefault(); const t = el.querySelector('#pool-bt'); if (t) t.scrollIntoView({ behavior: 'smooth' }); }
       else if (k === 'gap') { const t = el.querySelector('#rvb'); if (t) t.scrollIntoView({ behavior: 'smooth' }); }
       else if (k === 'done') U.busy(x, async () => { await U.api('/api/pool/month_done', { body: { mode } }); U.toast('Done for this month'); load(); });
+      else if (k === 'keep') U.busy(x, async () => { await U.api('/api/pool/keep', { body: { mode, strategy: x.dataset.sid } }); U.toast('Kept: shows again if it falls 5 points further'); load(); });
       else if (k === 'rm') V.poolRemoveDialog(pv.members.find((m) => m.id === x.dataset.sid), mode, load);
     });
     U.on(el, '[data-hc]', 'click', (e, x) => { try { localStorage.setItem('dash_haircut', x.dataset.hc); } catch (err) { /* not kept */ } load(); });

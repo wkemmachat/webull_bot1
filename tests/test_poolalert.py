@@ -277,3 +277,21 @@ def test_daily_points_carry_the_percentile_for_the_zoomed_chart():
     d, w, z = pool.daily(v, pct), pool.weekly(v, pct), pool.zones(v, pct)
     assert len(d) == len(v) and d[0][3] is None and d[-1][3] == round(z["pct"], 1) and d[-1][2] == z["depth"]
     assert all(len(p) == 4 for p in w) and w[-1][3] == d[-1][3]
+
+
+def test_keep_it_hides_the_worst_fall_card_until_5_points_deeper(clean):
+    """3 Dec 2026: 'Keep it' on a member past its backtest's worst fall (QLD at −23.4%, worst −21.1%)."""
+    from app import db, pool
+    pool.set_members("paper", ["qld_split_2c"])
+    pool.set_settings("paper", on_=True)
+    db.set_state("dip:qld_split_2c", {"depth": -23.4, "worst10": -21.1, "worst10_years": 10, "of_worst": 111, "day": "2026-12-02"})
+    assert [w["id"] for w in poolalert.worst_members("paper")] == ["qld_split_2c"]
+    poolalert.keep("paper", "qld_split_2c")
+    assert poolalert.worst_members("paper") == []
+    db.set_state("dip:qld_split_2c", {"depth": -27.0, "worst10": -21.1, "worst10_years": 10, "of_worst": 128, "day": "2026-12-05"})
+    assert poolalert.worst_members("paper") == []                                       # 3.6 points deeper: still hidden
+    db.set_state("dip:qld_split_2c", {"depth": -28.6, "worst10": -21.1, "worst10_years": 10, "of_worst": 136, "day": "2026-12-08"})
+    w = poolalert.worst_members("paper")
+    assert w and w[0]["kept_at"] == -23.4                                               # 5 points deeper: asks again
+    db.set_state("dip:qld_split_2c", {"depth": -10.0, "worst10": -21.1, "worst10_years": 10, "of_worst": 47, "day": "2026-12-20"})
+    assert poolalert.worst_members("paper") == [] and db.get_state("poolkeep:paper:qld_split_2c") is None

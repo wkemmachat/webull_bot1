@@ -236,6 +236,9 @@ def gap_check(mode, bt, send=True) -> dict | None:
 
 
 # ---------------------------------------------------------------- 4. a member past its backtest's worst fall
+KEEP_DEEPER = 5.0          # a member you chose to keep shows again only after it falls this many points further
+
+
 def worst_members(mode, c=None) -> list:
     from . import dip
     c = c or pool.cfg(mode)
@@ -243,11 +246,29 @@ def worst_members(mode, c=None) -> list:
     for sid in c["members"]:
         d = db.get_state(f"dip:{sid}") or {}
         lv = dip.warn_level(d.get("of_worst"), d.get("worst10_years"))
-        if lv and lv >= 100:
-            s = S.get(sid)
-            out.append({"id": sid, "name": s.name if s else sid, "depth": d.get("depth"), "worst": d.get("worst10"),
-                        "years": d.get("worst10_years"), "day": d.get("day")})
+        kept = db.get_state(f"poolkeep:{mode}:{sid}")
+        if not (lv and lv >= 100):
+            if kept:
+                db.set_state(f"poolkeep:{mode}:{sid}", None)      # back inside its worst fall: the next time asks again
+            continue
+        depth = d.get("depth")
+        if kept and depth is not None and kept.get("depth") is not None and depth > kept["depth"] - KEEP_DEEPER:
+            continue                                               # you chose to keep it, and it has not fallen much further
+        s = S.get(sid)
+        out.append({"id": sid, "name": s.name if s else sid, "depth": depth, "worst": d.get("worst10"),
+                    "years": d.get("worst10_years"), "day": d.get("day"), "kept_at": (kept or {}).get("depth")})
     return out
+
+
+def keep(mode: str, sid: str) -> dict:
+    """'Keep it' on a member past its backtest's worst fall: hide the card until it falls KEEP_DEEPER points further."""
+    d = db.get_state(f"dip:{sid}") or {}
+    st = {"depth": d.get("depth"), "at": int(time.time())}
+    db.set_state(f"poolkeep:{mode}:{sid}", st)
+    s = S.get(sid)
+    db.add_event("info", "pool", f"{(s.name if s else sid)}: kept in the pool past its backtest's worst fall",
+                 f"{d.get('depth')}% from its high; shows again below {round((d.get('depth') or 0) - KEEP_DEEPER, 1)}%", strategy=sid, mode=mode)
+    return {"ok": True, **st}
 
 
 # ---------------------------------------------------------------- run (engine, every few minutes) and the Dashboard's view

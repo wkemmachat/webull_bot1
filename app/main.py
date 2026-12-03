@@ -513,6 +513,9 @@ async def pool_action(action: str, request: Request, u=Depends(user)):
         if action == "alerts":
             from . import poolalert
             return poolalert.set_settings(mode, b)
+        if action == "keep":
+            from . import poolalert
+            return poolalert.keep(mode, str(b.get("strategy") or ""))
         if action == "month_done":
             from . import poolalert
             return poolalert.month_done(mode)
