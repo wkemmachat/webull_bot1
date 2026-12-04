@@ -74,6 +74,9 @@ CREATE INDEX IF NOT EXISTS orders_mode_status ON orders(mode, status);
 
 CREATE TABLE IF NOT EXISTS equity (
   mode TEXT, t INTEGER, strategy TEXT, value REAL, capital REAL, bench REAL, PRIMARY KEY (mode, t, strategy));
+-- one strategy's records over time (every card, sparkline, P&L and real return reads them): without it each read scanned
+-- every strategy's rows in the window (Dashboard cards took 1.5-2 s on the server in Dec 2026)
+CREATE INDEX IF NOT EXISTS equity_sid ON equity(mode, strategy, t);
 CREATE TABLE IF NOT EXISTS events (
   id INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER, level TEXT, source TEXT, strategy TEXT, mode TEXT,
   title TEXT, message TEXT, detail TEXT);
