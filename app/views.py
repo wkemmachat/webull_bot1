@@ -108,11 +108,24 @@ def _spark(mode, sid, days=30):
     return [round(p["value"], 2) for p in pts]
 
 
+_CARD_MS: dict | None = None          # the Dashboard sets it to add up how long each piece of the strategy cards takes
+
+
+def _ct(name, fn):
+    if _CARD_MS is None:
+        return fn()
+    t = time.perf_counter()
+    try:
+        return fn()
+    finally:
+        _CARD_MS[name] = _CARD_MS.get(name, 0) + (time.perf_counter() - t) * 1000
+
+
 def strategy_card(mode, s, prices=None):
-    st = _state(s.id)
-    v = ledger.value(mode, s.id, prices)
-    ap = execution.active_plan(mode, s.id)
-    d = s.describe()
+    st = _ct("state", lambda: _state(s.id))
+    v = _ct("value", lambda: ledger.value(mode, s.id, prices))
+    ap = _ct("plan", lambda: execution.active_plan(mode, s.id))
+    d = _ct("describe", lambda: s.describe())
     nc = (st.get("detail") or {}).get("next_check")
     state_label = st.get("label") if st.get("ok") else f"error: {st.get('error') or 'not evaluated yet'}"
     label, activity = state_label, None
@@ -126,14 +139,21 @@ def strategy_card(mode, s, prices=None):
         elif p:
             activity = {"kind": "running", "text": "Plan running"}
             label = f"{label} · plan running"
-    waiting = execution.waiting_for_buy(mode, s) if (v.get("hold_cash") and not ap) else None
+    waiting = _ct("waiting", lambda: execution.waiting_for_buy(mode, s)) if (v.get("hold_cash") and not ap) else None
     if waiting:
         activity = {"kind": "waiting", "text": f"${v['waiting_cash']:,.0f} waits for a buy signal"}
         label = f"{label} · ${v['waiting_cash']:,.0f} waits for a buy signal"
-    cfg = execution.exec_cfg(s)
+    cfg = _ct("exec_cfg", lambda: execution.exec_cfg(s))
+    dipv, addv = _ct("dip", lambda: dip.get(s.id)), _ct("add", lambda: _add_brief(s.id))
+    realv = _ct("real", lambda: _real(mode, s.id, v["value"], v["net_in"]))
+    execv = _ct("exec_describe", lambda: execution.describe_cfg(cfg))
+    sparkv = _ct("spark", lambda: _spark(mode, s.id))
+    todayv = _ct("today", lambda: perf.today_pnl(mode, s.id, v["value"], v["net_in"] or 0))
+    ddv = _ct("dd", lambda: perf.card_summary(s.id))
+    ss = _ct("single_stock", lambda: s.params.get("leverage") == "2x" and mode != "paper" and execution.single_stock_refused(mode))
     return {"id": s.id, "name": s.name, "color": s.color, "type": s.type, "family": s.family, "timeframe": s.timeframe,
             "control": s.row.get("control"), "line_on": bool(s.row.get("line_on")), "flow": d.get("flow"), "rule": d.get("rule"),
-            "dip": dip.get(s.id), "add": _add_brief(s.id),
+            "dip": dipv, "add": addv,
             # stopped and empty in this mode: the pages hide it unless "Show stopped" is on
             "idle": s.row.get("control") == "stopped" and not ap and abs(v["value"] or 0) < 0.5 and not v["positions"],
             "state": st.get("state"), "label": label, "state_label": state_label, "activity": activity,
@@ -141,13 +161,13 @@ def strategy_card(mode, s, prices=None):
             "waiting_since": waiting, "ok": bool(st.get("ok")),
             "signal_time": st.get("signal_time"), "bar_time": st.get("bar_time"), "next_check": nc,
             "value": v["value"], "net_in": v["net_in"], "pnl": v["pnl"], "ret": v["ret"], "cash": v["cash"],
-            "real": _real(mode, s.id, v["value"], v["net_in"]),
-            "positions": v["positions"], "target": st.get("target") or {}, "plan": bool(ap), "exec": execution.describe_cfg(cfg),
-            "spark": _spark(mode, s.id), "today": perf.today_pnl(mode, s.id, v["value"], v["net_in"] or 0),
-            "dd": perf.card_summary(s.id),
+            "real": realv,
+            "positions": v["positions"], "target": st.get("target") or {}, "plan": bool(ap), "exec": execv,
+            "spark": sparkv, "today": todayv,
+            "dd": ddv,
             "notice": ("Webull Thailand refuses leveraged ETFs on single stocks for your account (50M THB rule), so in this mode "
                        "the strategy holds the stocks themselves: it works like C2-7 Momentum 1x, not 2x."
-                       if s.params.get("leverage") == "2x" and mode != "paper" and execution.single_stock_refused(mode) else None)}
+                       if ss else None)}
 
 
 # ---------------------------------------------------------------- profit & loss by strategy (Dashboard)
@@ -285,7 +305,8 @@ class _Timer:
 
     def done(self) -> dict:
         wall = round((time.perf_counter() - self.t0) * 1000)
-        out = {"wall_ms": wall, "cpu_ms": round((time.thread_time() - self.c0) * 1000), "parts": self.parts}
+        out = {"wall_ms": wall, "cpu_ms": round((time.thread_time() - self.c0) * 1000), "parts": self.parts,
+               "card_parts": getattr(self, "card_parts", None), "cards_n": getattr(self, "cards_n", None)}
         if wall > 3000:
             log.warning("slow dashboard %s ms: %s", wall, out)
         return out
@@ -301,7 +322,13 @@ def dashboard(mode):
         syms |= set(ledger.get(mode, s.id)["holdings"])
     prices = md.prices(syms)
     tm.mark("prices")
-    cards = [strategy_card(mode, s, prices) for s in strats]
+    global _CARD_MS
+    _CARD_MS = {}
+    try:
+        cards = [strategy_card(mode, s, prices) for s in strats]
+        tm.card_parts = {k: round(v) for k, v in sorted(_CARD_MS.items(), key=lambda kv: -kv[1])}
+    finally:
+        _CARD_MS = None
     tm.mark("cards")
     bot_v = sum(c["value"] for c in cards)
     bot_in = sum(c["net_in"] for c in cards)
