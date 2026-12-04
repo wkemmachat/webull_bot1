@@ -178,13 +178,29 @@ def mark(ticker: str, what: str) -> dict:
     return view()
 
 
-def _status(t: str, k: dict, mk: dict) -> str:
+def _in_use() -> tuple[set, set]:
+    """The ETFs the pools' members trade (live or paper pool on) and every ETF a strategy trades. Worked out once per
+    page, not once per fund in the list (that took about a third of a second on every Dashboard load)."""
     from . import pool
+    in_pool = set()
     for mode in ("live", "paper"):
         c = pool.cfg(mode)
-        if c.get("on") and any(pool.main_symbol(S.get(sid)) == t for sid in c["members"] if S.get(sid)):
-            return "pool"
-    if any(t in (s.trade_symbols() or []) for s in S.all_instances()):
+        if c.get("on"):
+            for sid in c["members"]:
+                s = S.get(sid)
+                if s:
+                    in_pool.add(pool.main_symbol(s))
+    in_bot = set()
+    for s in S.all_instances():
+        in_bot |= set(s.trade_symbols() or [])
+    return in_pool, in_bot
+
+
+def _status(t: str, k: dict, mk: dict, use: tuple | None = None) -> str:
+    in_pool, in_bot = use or _in_use()
+    if t in in_pool:
+        return "pool"
+    if t in in_bot:
         return "bot"
     m = (mk.get(t) or {}).get("mark")
     if m == "research":
@@ -332,8 +348,9 @@ def view() -> dict:
     last = db.get_state("etfwatch:last") or {}
     k, mk = known(), marks()
     ok = lambda t: not (k.get(t) or {}).get("skip") and t not in SINGLE
-    top = [{**r, "status": _status(r["t"], k, mk), "years": _years(r.get("first"))} for r in last.get("top", []) if ok(r["t"])]
-    new = [{**n, "status": _status(n["t"], k, mk), "years": _years(n.get("first")), "mark": (mk.get(n["t"]) or {}).get("mark")}
+    use = _in_use()
+    top = [{**r, "status": _status(r["t"], k, mk, use), "years": _years(r.get("first"))} for r in last.get("top", []) if ok(r["t"])]
+    new = [{**n, "status": _status(n["t"], k, mk, use), "years": _years(n.get("first")), "mark": (mk.get(n["t"]) or {}).get("mark")}
            for n in last.get("new", []) if ok(n["t"])]
     return {"t": last.get("t"), "top": top, "new": new, "left": last.get("left", []), "cutoff": last.get("cutoff"),
             "first_run": last.get("first_run"), "log": db.get_state("etfwatch:log") or [], "next": next_run(), "running": _running["on"],

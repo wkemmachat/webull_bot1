@@ -269,14 +269,40 @@ def _backup_reminder():
         return None
 
 
+class _Timer:
+    """How long each part of a page took on the server (wall time), and the CPU this request used. Wall far above CPU means
+    waiting: Webull, Yahoo, or the bot's own background work holding the processor."""
+
+    def __init__(self):
+        self.t0 = self.last = time.perf_counter()
+        self.c0 = time.thread_time()
+        self.parts = {}
+
+    def mark(self, name):
+        now = time.perf_counter()
+        self.parts[name] = self.parts.get(name, 0) + round((now - self.last) * 1000)
+        self.last = now
+
+    def done(self) -> dict:
+        wall = round((time.perf_counter() - self.t0) * 1000)
+        out = {"wall_ms": wall, "cpu_ms": round((time.thread_time() - self.c0) * 1000), "parts": self.parts}
+        if wall > 3000:
+            log.warning("slow dashboard %s ms: %s", wall, out)
+        return out
+
+
 def dashboard(mode):
+    tm = _Timer()
     acct, err = account(mode)
+    tm.mark("account")
     strats = S.all_instances()
     syms = set()
     for s in strats:
         syms |= set(ledger.get(mode, s.id)["holdings"])
     prices = md.prices(syms)
+    tm.mark("prices")
     cards = [strategy_card(mode, s, prices) for s in strats]
+    tm.mark("cards")
     bot_v = sum(c["value"] for c in cards)
     bot_in = sum(c["net_in"] for c in cards)
     from . import pool
@@ -295,8 +321,10 @@ def dashboard(mode):
     today = ((bot_v - r0["value"]) - (bot_in - (r0["capital"] or 0))) if r0 else None
     base_today = (r0["value"] + (bot_in - (r0["capital"] or 0))) if r0 else None
     not_bot = (acct["total"] - bot_v - (0 if pool_on else un)) if acct and acct.get("total") is not None else None
+    tm.mark("series")
     plans = execution.plans_view(mode, status=None, limit=50)
     active = [p for p in plans if p["status"] == "active"]
+    tm.mark("plans")
     rep = health.latest()
     events = db.rows("SELECT * FROM events WHERE level IN ('info','warn','error') AND source NOT IN ('login') ORDER BY id DESC LIMIT 7")
     bench = series[-1]["bench"] if series else None
@@ -306,23 +334,31 @@ def dashboard(mode):
     except Exception as e:                                 # never breaks the Dashboard
         log.warning("exposure: %s", e)
         expo = None
+    tm.mark("events_exposure")
     from . import holdings
     try:
         hold = holdings.build(mode, acct, err)
     except Exception as e:                                 # never breaks the Dashboard
         log.warning("holdings: %s", e)
         hold = None
+    tm.mark("holdings")
+    trd = _traded(mode)
+    tm.mark("traded")
+    bpw, bkp, real = _bp_wait_view(mode, acct), _backup_reminder(), _real(mode, "*", bot_v, bot_in)
+    tm.mark("real")
+    line, nxt = notify.summary(), _safe(lambda: next_up(mode, strats, active), [])
+    tm.mark("line_next")
     out = {"mode": mode, "account": acct, "account_error": err, "strategies": cards, "exposure": expo, "holdings": hold,
-            "bp_wait": _bp_wait_view(mode, acct),
-            "backup": _backup_reminder(),
-            "traded": _traded(mode),
+            "bp_wait": bpw,
+            "backup": bkp,
+            "traded": trd,
             "bot": {"value": bot_v, "net_in": bot_in, "pnl": bot_v - bot_in, "ret": (bot_v / bot_in - 1) if bot_in else None,
                     "today": today, "today_pct": (today / base_today) if today is not None and base_today else None,
-                    "real": _real(mode, "*", bot_v, bot_in),
+                    "real": real,
                     "bench_ret": (bench / series[-1]["capital"] - 1) if bench and series and series[-1]["capital"] else None},
             "unassigned": un, "not_bot": not_bot, "series": series, "plans": active[:4], "health": rep and {"t": rep["t"], "counts": rep["counts"],
                                                                                        "first": next((i for i in rep["items"] if i["status"] != "ok"), None)},
-            "line": notify.summary(), "next": _safe(lambda: next_up(mode, strats, active), []), "events": events, "logins": _logins()}
+            "line": line, "next": nxt, "events": events, "logins": _logins()}
     if pool_on:                                            # Dashboard v2 (pool): see dashpool.py
         from . import dashpool
         try:
@@ -330,11 +366,14 @@ def dashboard(mode):
         except Exception as e:                             # never breaks the Dashboard: it falls back to the old layout
             log.exception("dashboard (pool)")
             out["dash_error"] = str(e)[:200]
+        tm.mark("pool_dashboard")
     try:
         from . import etfwatch
         out["etfwatch"] = etfwatch.brief()
     except Exception as e:
         log.warning("etf watch: %s", e)
+    tm.mark("etfwatch")
+    out["timing"] = tm.done()
     return out
 
 
