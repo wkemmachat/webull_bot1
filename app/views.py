@@ -103,9 +103,17 @@ def _state_class(s, st):
     return "ok" if st.get("state") == "long" else ""
 
 
+_SPARK: dict = {}
+
+
 def _spark(mode, sid, days=30):
-    pts = execution.equity_series(mode, sid, days, 40)
-    return [round(p["value"], 2) for p in pts]
+    """The card's 30-day line, kept until the strategy's equity records change (every 30 minutes)."""
+    key = (mode, sid, days, perf.equity_key(mode, sid))
+    if key not in _SPARK:
+        if len(_SPARK) > 2000:
+            _SPARK.clear()
+        _SPARK[key] = [round(p["value"], 2) for p in execution.equity_series(mode, sid, days, 40)]
+    return list(_SPARK[key])
 
 
 _CARD_MS: dict | None = None          # the Dashboard sets it to add up how long each piece of the strategy cards takes

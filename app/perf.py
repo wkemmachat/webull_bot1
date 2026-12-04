@@ -28,8 +28,32 @@ NY = ZoneInfo("America/New_York")
 
 
 # ---------------------------------------------------------------- daily P&L
+_CL: dict = {}
+
+
+def equity_key(mode, sid) -> tuple:
+    """Changes whenever a strategy's equity records change (a new 30-minute record, or any row replaced): one quick
+    indexed sum. Results worked out from the records are kept under it, so the Dashboard does not redo them each load."""
+    r = db.one("SELECT MAX(t) t, COUNT(*) n, SUM(value) v, SUM(capital) c FROM equity WHERE mode=? AND strategy=?", (mode, sid))
+    return (r["t"], r["n"], r["v"], r["c"]) if r else (None, 0, None, None)
+
+
 def _closes(mode, sid, since_days=None):
-    """[(NY date, value, capital, t)] — the last record of each US trading day (plus today so far)."""
+    """[(NY date, value, capital, t)] — the last record of each US trading day (plus today so far). Kept until the
+    strategy's records or the New York date change (it was the slowest part of the Dashboard: about 45 strategies'
+    histories turned into days on every load)."""
+    key = (mode, sid, since_days, md.now_utc().astimezone(NY).date(), equity_key(mode, sid))
+    hit = _CL.get(key)
+    if hit is not None:
+        return list(hit)
+    out = _closes_build(mode, sid, since_days)
+    if len(_CL) > 3000:
+        _CL.clear()
+    _CL[key] = tuple(out)
+    return out
+
+
+def _closes_build(mode, sid, since_days=None):
     since = int(md.now_utc().timestamp() - since_days * 86400) if since_days else 0
     rows = db.rows("SELECT t, value, capital FROM equity WHERE mode=? AND strategy=? AND t>=? ORDER BY t", (mode, sid, since))
     by_day = {}
