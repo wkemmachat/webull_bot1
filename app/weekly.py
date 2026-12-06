@@ -223,6 +223,21 @@ def by_etf(fl: list) -> list:
     return sorted(out, key=lambda r: -r["traded"])
 
 
+def closed_trades(mode: str, wk: list) -> list:
+    """The week's sells with their result after fees (the same numbers as the Dashboard's Traded card), best first."""
+    from . import traded
+    sells = [f for f in wk if f["side"] == "SELL"]
+    keys = {(f["strategy"], f["symbol"]) for f in sells}
+    if not keys:
+        return []
+    days = sorted({date.fromisoformat(f["day"]) for f in sells})
+    out = []
+    for (sid, sym, d), r in traded.results(mode, keys, days).items():
+        st = S.get(sid)
+        out.append({"id": sid, "name": (st.name if st else sid).split(" (")[0], "symbol": sym, "day": str(d), **r})
+    return sorted(out, key=lambda x: -x["pnl"])
+
+
 def build(mode: str, now: datetime | None = None) -> dict:
     now = now or md.now_utc()
     start, end = week_window(now)
@@ -256,13 +271,39 @@ def build(mode: str, now: datetime | None = None) -> dict:
             "value": round(sum(r["value"] for r in rows), 2), "ret": acc_ret, "usd": round(acc_usd, 2) if acc_usd is not None else None,
             "strategies": rows, "fills": wk, "week_costs": cost_summary(wk), "since": since,
             "since_costs": cost_summary(all_f), "etf": by_etf(all_f), "since_from": datetime.fromtimestamp(first["t"], NY).date().isoformat()
-            if first and first["t"] else None, "worst": worst}
+            if first and first["t"] else None, "worst": worst, "closed": closed_trades(mode, wk)}
 
 
 def _p(x, d=1, sign=True):
     if x is None:
         return "—"
     return f"{x * 100:+.{d}f}%" if sign else f"{x * 100:.{d}f}%"
+
+
+def _closed_lines(cl) -> list:
+    """Closed trades this week: count, wins and losses, total after fees, then the best and the worst (or the one)."""
+    if cl is None:                                     # a report stored before this section existed
+        return []
+    if not cl:
+        return ["", "Closed trades this week: none"]
+    usd = lambda x: f"{'+' if x >= 0 else '−'}${abs(x):,.2f}"
+    n = lambda k, one, many: f"{k} {one if k == 1 else many}"
+    win = sum(1 for c in cl if c["pnl"] > 0.005)
+    loss = sum(1 for c in cl if c["pnl"] < -0.005)
+    part = sum(1 for c in cl if not c["closed"])
+    counts = " · ".join(x for x in (n(win, "win", "wins") if win else "", n(loss, "loss", "losses") if loss else "") if x)
+    head = (f"Closed trades this week: {len(cl)}" + (f" ({part} part sold)" if part else "")
+            + (f" · {counts}" if counts else "") + f" · {usd(sum(c['pnl'] for c in cl))} after fees")
+
+    def one(c):
+        pct = f" ({c['pct'] * 100:+.1f}%)".replace("-", "−") if c.get("pct") is not None else ""
+        held = c.get("held_days")
+        held = "" if held is None else " · held under a day" if held == 0 else f" · held {held} day{'s' if held != 1 else ''}"
+        return f"{c['name']} {usd(c['pnl'])}{pct}{held}" + ("" if c["closed"] else " · part sold")
+
+    if len(cl) == 1:
+        return ["", head, "• " + one(cl[0])]
+    return ["", head, "• Best: " + one(cl[0]), "• Worst: " + one(cl[-1])]
 
 
 def text(r: dict) -> str:
@@ -274,11 +315,13 @@ def text(r: dict) -> str:
     for s in r["strategies"]:
         gap = f" · gap {s['gap'] * 100:+.1f} pts".replace("-", "−") if s["gap"] is not None else ""
         lines.append(f"• {s['name']}: {_p(s['real'])} vs {_p(s['backtest'])}{gap}")
+    lines += _closed_lines(r.get("closed"))
     wc, sc = r["week_costs"], r["since_costs"]
     usd = lambda x: f"{'−' if x > 0 else '+'}${abs(x):,.2f}"        # a cost is shown as −
+    few = lambda c: f"{c['arr_fills']} of {c['fills']} fills" + (", too few to judge" if c["arr_fills"] < MIN_VERDICT else "")
     lines += ["", f"Trading this week: {wc['fills']} fill(s), ${wc['traded']:,.0f} traded"
               + (f" · fees ${wc['fees']:,.2f} ({_p(wc['fee_pct'], 3, False)})" if wc["fills"] else "")
-              + (f" · cost vs our price {usd(wc['arr'])} ({_p(-wc['arr_pct'], 2)})" if wc.get("arr_fills") else "")
+              + (f" · cost vs our price {usd(wc['arr'])} ({_p(-wc['arr_pct'], 2)}, {few(wc)})" if wc.get("arr_fills") else "")
               + (f" · timing vs the open {usd(wc['cost'])} ({_p(-wc['cost_pct'], 2)})"
                  if wc["fills"] and wc["cost_pct"] is not None else "")]
     flag = [e for e in r.get("etf") or [] if e.get("verdict") == "costly"]
@@ -291,7 +334,7 @@ def text(r: dict) -> str:
                      f"@ ${w['avg']:,.2f} vs our price ${w['ref']:,.2f} ({_p(-w['arr_pct'], 2)})")
     if sc["fills"]:
         lines.append(f"Since {r['since_from']}: fees ${sc['fees']:,.2f}"
-                     + (f" · cost vs our price {usd(sc['arr'])} ({_p(-sc['arr_pct'], 2)}, {sc['arr_fills']} fills)" if sc.get("arr_fills") else "")
+                     + (f" · cost vs our price {usd(sc['arr'])} ({_p(-sc['arr_pct'], 2)}, {few(sc)})" if sc.get("arr_fills") else "")
                      + f" · timing vs the open {usd(sc['cost'])} ({_p(-sc['cost_pct'], 2)}) on ${sc['traded']:,.0f} traded")
     lines.append("(− = a cost, + = a better price. Cost vs our price: each fill against the price when the bot sent it — "
                  "the real cost of trading. Timing vs the open: mostly how the market moved after 09:30.)")

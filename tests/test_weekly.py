@@ -101,3 +101,29 @@ def test_api(client):
     assert "reports" in w and "costs" in w and "etf" in w and w["verdict_min"] == 20
     r = client.post("/api/weekly/send", json={"mode": "paper", "line": False})
     assert r.status_code == 200 and "Weekly report" in r.json()["text"]
+
+
+def test_closed_trades_lines():
+    assert weekly._closed_lines(None) == []
+    assert weekly._closed_lines([]) == ["", "Closed trades this week: none"]
+    bib = {"name": "BIB · Blend v", "pnl": 63.07, "pct": 0.0157, "held_days": 1, "closed": True}
+    assert weekly._closed_lines([bib]) == ["", "Closed trades this week: 1 · 1 win · +$63.07 after fees",
+                                           "• BIB · Blend v +$63.07 (+1.6%) · held 1 day"]
+    usd = {"name": "USD · Trend split", "pnl": -104.27, "pct": -0.025, "held_days": 6, "closed": False}
+    out = weekly._closed_lines([bib, usd])
+    assert out[1] == "Closed trades this week: 2 (1 part sold) · 1 win · 1 loss · −$41.20 after fees"
+    assert out[2] == "• Best: BIB · Blend v +$63.07 (+1.6%) · held 1 day"
+    assert out[3] == "• Worst: USD · Trend split −$104.27 (−2.5%) · held 6 days · part sold"
+
+
+def test_week_line_says_how_many_fills_have_our_price():
+    c = lambda n, arr: {"fills": 30, "traded": 16096.0, "fees": 17.33, "fee_pct": 0.00108, "cost": -10.85, "cost_pct": -0.0007,
+                        "unknown": 0, "arr_fills": n, "arr": arr, "arr_pct": 0.0112 if n else None}
+    r = {"mode": "live", "from": "2026-11-30", "to": "2026-12-04", "value": 16743.0, "ret": 0.012, "usd": 483.0,
+         "strategies": [], "week_costs": c(4, 36.54), "since_costs": c(4, 36.54), "etf": [], "since_from": "2026-10-27",
+         "worst": None, "closed": []}
+    t = weekly.text(r)
+    assert "cost vs our price −$36.54 (-1.12%, 4 of 30 fills, too few to judge)" in t
+    r["week_costs"] = c(25, 10.0)
+    week = next(x for x in weekly.text(r).splitlines() if x.startswith("Trading this week"))
+    assert "25 of 30 fills)" in week and "too few" not in week
