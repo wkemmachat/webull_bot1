@@ -127,3 +127,19 @@ def test_week_line_says_how_many_fills_have_our_price():
     r["week_costs"] = c(25, 10.0)
     week = next(x for x in weekly.text(r).splitlines() if x.startswith("Trading this week"))
     assert "25 of 30 fills)" in week and "too few" not in week
+
+
+def test_weekly_job_marks_a_mode_done_only_after_its_report_is_stored(clean, clock, monkeypatch):
+    """The 23-27 Nov 2026 report was lost: the week was marked done before the report was built."""
+    monkeypatch.setattr(weekly, "modes_to_report", lambda settings=None: ["paper"])
+    monkeypatch.setattr(weekly.ledger, "value", lambda m, sid, prices=None: {"value": 100.0})
+    calls = []
+
+    def boom(m, now=None, line=True):
+        calls.append(m)
+        raise RuntimeError("Yahoo down")
+    monkeypatch.setattr(weekly, "send", boom)
+    assert weekly.job(NOW, "2026-48") is False and db.get_state("job:weekly:paper") is None
+    monkeypatch.setattr(weekly, "send", lambda m, now=None, line=True: calls.append(m) or {})
+    assert weekly.job(NOW, "2026-48") is True and db.get_state("job:weekly:paper") == "2026-48"
+    assert weekly.job(NOW, "2026-48") is True and calls == ["paper", "paper"]        # not sent twice

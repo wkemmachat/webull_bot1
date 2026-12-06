@@ -396,12 +396,24 @@ def modes_to_report(settings=None) -> list:
     return real or on
 
 
-def job(now: datetime):
-    """Saturday from 09:00 Bangkok (after Friday's US close), once per week, for the modes that are on."""
+RETRY_S = 30 * 60
+
+
+def job(now: datetime, week: str) -> bool:
+    """Saturday from 09:00 Bangkok (after Friday's US close), once per week, for the modes that are on. Each mode is
+    marked sent only once its report is stored, so an error or a restart in the middle tries again (every 30 minutes)
+    instead of losing the week (the 23-27 Nov 2026 report was lost that way). True when every mode is done."""
+    done = True
     for m in modes_to_report():
-        if any(abs(ledger.value(m, s.id)["value"]) > 0.5 for s in S.all_instances()):
-            try:
+        key = f"job:weekly:{m}"
+        if db.get_state(key) == week:
+            continue
+        try:
+            if any(abs(ledger.value(m, s.id)["value"]) > 0.5 for s in S.all_instances()):
                 send(m, now)
-            except Exception as e:
-                log.exception("weekly report %s", m)
-                db.add_event("error", "server", "Weekly report failed", str(e)[:300], mode=m)
+            db.set_state(key, week)
+        except Exception as e:
+            done = False
+            log.exception("weekly report %s", m)
+            db.add_event("error", "server", "Weekly report failed (tries again in 30 minutes)", str(e)[:300], mode=m)
+    return done

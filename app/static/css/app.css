@@ -636,3 +636,9 @@ tr.dipz1, tr.dipz2 { box-shadow: none; }
   .t td:first-child:has(.dot) { white-space: normal; min-width: 140px; max-width: 210px; }   /* a strategy name wraps */
   .t td:first-child:has(.dot) .ell { white-space: normal; }
 }
+
+/* Dashboard: realistic expectations (Reality check, Dec 2026) */
+.xp-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin: 4px 0 6px; }
+.xp-tiles > div { background: var(--panel2); border-radius: 8px; padding: 8px 10px; min-width: 0; }
+.xp-tiles b { display: block; font-size: 15px; font-weight: 650; line-height: 1.35; white-space: nowrap; }
+.xp-foot { border-top: 1px solid var(--line2); padding-top: 6px; margin-top: 4px; gap: 8px; flex-wrap: wrap; }

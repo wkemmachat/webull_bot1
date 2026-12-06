@@ -1,6 +1,13 @@
 <!--{"title": "Design decisions", "group": "Help"}-->
 # Design decisions (October 2026)
 
+- **Realistic expectations on the Dashboard** (6 Dec 2026, Reality check): "Is it working as expected?" now shows
+  what to plan with, +15% to +30% a year and a fall of up to 50% (in dollars on today's pool), instead of the backtest's
+  monthly band; Live against its own backtest from the stored weekly reports (each week weighted by the money in each
+  strategy: ahead / following / behind by more than 5 points); and the review date, 7 Jun 2027. Studies of backtested
+  strategies going live keep about a quarter to a third of the edge; the numbers are settings (expect_lo, expect_hi,
+  expect_fall, expect_review). The weekly report is now marked sent per mode only after it is stored, and a failure
+  tries again every 30 minutes (the 23-27 Nov report was lost when the week was marked before the report was built).
 - **Gold and silver data on the day the clocks go back** (3 Dec 2026): on 1 Nov 2026 the hourly GC and SI downloads
   failed 5 times ("Cannot infer dst time"). The cause was the bot's own COMEX-hours check, which rounded a New York time
   down to the hour inside the repeated 01:00–02:00 hour; it now rounds in UTC. It happened on a Sunday with COMEX shut, so

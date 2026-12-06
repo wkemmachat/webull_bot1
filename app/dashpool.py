@@ -106,6 +106,50 @@ def _attention(mode, d, pv, check):
     return {"items": items, "ok": ok}
 
 
+# realistic expectations (Reality check, 6 Dec 2026): studies of backtested strategies going live keep about a quarter to a
+# third of the backtest's edge, so this pool plans with +15% to +30% a year and a fall of up to 50%; judged at the review
+EXPECT = {"lo": 15, "hi": 30, "fall": 50, "review": "2027-06-07",
+          "doc": "https://claude.ai/artifact/5zBURg2rSGDmJc5yPGfmJq"}
+
+
+def _track(mode: str):
+    """Live against its own backtest, same strategies and days: the stored weekly reports compounded, each week weighted
+    by the money in each strategy. None before the first report."""
+    from . import weekly
+    live = bt = 1.0
+    weeks, first = 0, None
+    for r in reversed(weekly.stored(mode)):
+        ss = [x for x in r.get("strategies") or [] if x.get("real") is not None and x.get("backtest") is not None and (x.get("value") or 0) > 50]
+        w = sum(x["value"] for x in ss)
+        if w <= 0:
+            continue
+        live *= 1 + sum(x["value"] * x["real"] for x in ss) / w
+        bt *= 1 + sum(x["value"] * x["backtest"] for x in ss) / w
+        weeks += 1
+        first = first or r.get("from")
+    if not weeks:
+        return None
+    gap = (live - bt) * 100
+    return {"live": live - 1, "bt": bt - 1, "weeks": weeks, "from": first,
+            "verdict": "ahead" if gap > 5 else "behind" if gap < -5 else "following"}
+
+
+def expect(mode: str, total: float) -> dict:
+    e = {**EXPECT}
+    for k in ("lo", "hi", "fall"):
+        v = db.get_setting(f"expect_{k}")
+        if v not in (None, ""):
+            e[k] = float(v)
+    e["review"] = db.get_setting("expect_review") or e["review"]
+    e["fall_usd"] = round(total * e["fall"] / 100, 0) if total else None
+    try:
+        e["track"] = _track(mode)
+    except Exception as ex:
+        log.warning("live vs backtest track: %s", ex)
+        e["track"] = None
+    return e
+
+
 def build(mode: str, d: dict) -> dict:
     """The extra Dashboard data when the pool is on. d is views.dashboard()'s result (value, account, health, …)."""
     c = pool.cfg(mode)
@@ -137,6 +181,7 @@ def build(mode: str, d: dict) -> dict:
     bt = pool.backtest(list(c["members"]), pool.slot_pct(c), float(c["cap_pct"]), float(c["min_pct"])) if c["members"] else {}
     check["bt"] = {k: bt.get(k) for k in ("ready", "done", "of", "error", "ranges", "all", "periods", "fixed", "idle", "slot_pct")}
     out["check"] = check
+    out["expect"] = expect(mode, pv["total"])
     out["btchart"] = {k: bt.get(k) for k in ("ready", "weekly", "zone", "all", "periods")} if bt.get("ready") and not bt.get("error") else None
     try:
         from . import poolalert

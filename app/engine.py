@@ -238,9 +238,13 @@ def daily_jobs(now):
         except Exception as e:
             db.add_event("error", "server", "Backup failed", str(e))
     # weekly Live report: Saturday from 09:00 Bangkok, after Friday's US close (real prices only)
-    if md.source() != "csv" and local.weekday() == 5 and local.strftime("%H:%M") >= "09:00" and _once("weekly", local.strftime("%G-%V")):
+    wk = local.strftime("%G-%V")
+    if (md.source() != "csv" and local.weekday() == 5 and local.strftime("%H:%M") >= "09:00" and db.get_state("job:weekly") != wk
+            and time.time() - float(db.get_state("job:weekly_try") or 0) >= 1800):
         from . import weekly
-        weekly.job(now)
+        db.set_state("job:weekly_try", time.time())
+        if weekly.job(now, wk):
+            db.set_state("job:weekly", wk)
     if _once("prune", local.strftime("%Y-%W")):
         db.prune()
     # expected returns: first / yearly backtest check and the review reminder (real prices only)

@@ -203,3 +203,23 @@ def test_weekly_notice_and_menu_mark_until_the_page_is_opened(clean):
     assert etfwatch.badge() == {"new": 0, "t": now + 7 * 86400} and etfwatch.brief()["notice"]   # a quiet week: "checked"
     from app import views
     assert views._issue_counts()["etfwatch"]["t"] == now + 7 * 86400
+
+
+def test_expect_and_live_vs_own_backtest(clean):
+    """Reality check (6 Dec 2026): realistic numbers, the fall in dollars, and Live against its own backtest from the
+    stored weekly reports, each week weighted by the money in each strategy."""
+    from app import dashpool
+    db.set_state(f"weekly:{MODE}", [   # newest first, as stored
+        {"from": "2026-11-09", "strategies": [{"value": 3000.0, "real": 0.02, "backtest": -0.01}, {"value": 10.0, "real": -0.9, "backtest": 0.0}]},
+        {"from": "2026-11-02", "strategies": [{"value": 1000.0, "real": -0.10, "backtest": -0.05}, {"value": 3000.0, "real": 0.0, "backtest": -0.05}]}])
+    e = dashpool.expect(MODE, 41_212.0)
+    assert (e["lo"], e["hi"], e["fall"], e["review"]) == (15, 30, 50, "2027-06-07") and e["fall_usd"] == 20_606
+    t = e["track"]
+    live = (1 + (1000 * -0.10 + 0) / 4000) * (1 + 0.02) - 1          # the $10 strategy is left out (under $50)
+    bt = (1 - 0.05) * (1 - 0.01) - 1
+    assert abs(t["live"] - live) < 1e-9 and abs(t["bt"] - bt) < 1e-9 and t["weeks"] == 2 and t["from"] == "2026-11-02"
+    assert t["verdict"] == "ahead"                                   # +5.4 points: more than 5 ahead
+    db.set_settings({"expect_fall": "40"})
+    assert dashpool.expect(MODE, 10_000.0)["fall_usd"] == 4_000
+    db.set_state(f"weekly:{MODE}", [])
+    assert dashpool.expect(MODE, 0)["track"] is None

@@ -42,23 +42,38 @@
       ${mid != null ? `<span style="position:absolute;top:-3px;bottom:-3px;width:2px;left:${X(mid)}%;background:var(--text)"></span>` : ''}</div>`;
   }
 
-  function checkCard(c, pv, since) {
-    const bt = c.bt || {}, rg = bt.ranges || {}, b1 = (rg.bands || [])[0];
+  /* realistic expectations (app/dashpool.py EXPECT, the Reality check of 6 Dec 2026) and Live against its own backtest */
+  function expectBlock(e, bt) {
+    if (!e) return '';
+    const tr = e.track, cagr = ((bt || {}).periods || {})['10Y'];
+    const look = { ahead: ['ok', 'ahead of it'], following: ['ok', 'following it'], behind: ['warn', 'behind it'] };
+    const v = tr && look[tr.verdict];
+    const rv = e.review ? new Date(e.review + 'T12:00:00Z') : null;
+    return `<div class="xp-tiles"><div><div class="muted tiny">Expect a year</div><b class="num">+${e.lo}% to +${e.hi}%</b>
+        <div class="muted tiny">${cagr && cagr.cagr != null ? `backtest says +${Math.round(cagr.cagr)}%` : 'not the backtest\'s figure'}</div></div>
+      <div><div class="muted tiny">Be ready for a fall of</div><b class="num dn">−${e.fall}%</b>
+        <div class="muted tiny">${e.fall_usd ? `<span class="num dn">−${U.usd(e.fall_usd, 0)}</span> on today's pool` : 'of the pool'}</div></div></div>
+      ${tr ? `<div class="muted tiny" style="margin-top:2px">Live vs its own backtest, same days · ${tr.weeks} weekly report${tr.weeks === 1 ? '' : 's'} since ${tr.from ? new Date(tr.from + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : '—'}</div>
+      <div class="row sb small" style="gap:8px;flex-wrap:wrap"><span>Live <b class="num ${U.cls(tr.live)}">${pc(tr.live)}</b> · backtest <b class="num ${U.cls(tr.bt)}">${pc(tr.bt)}</b></span>${v ? U.pill(v[0], v[1]) : ''}</div>` : ''}
+      <div class="row sb tiny muted xp-foot"><span>Review: <b style="color:var(--text)">${rv ? rv.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '—'}</b> · judge on tracking, not on the money result</span>
+        ${e.doc ? `<a href="${U.esc(e.doc)}" target="_blank" rel="noopener">Reality check →</a>` : ''}</div>`;
+  }
+
+  function checkCard(c, pv, since, e) {
+    const bt = c.bt || {};
     const wait = !bt.ready ? `<div class="muted small"><span class="spin"></span> The backtest of today's members is running (${bt.done || 0} of ${bt.of || '…'})…</div>` : '';
-    const month = c.month, fall = c.fall, work = c.work, avg = bt.idle != null ? 1 - bt.idle / 100 : null, worst = (bt.all || {}).maxdd;
-    const monthOk = b1 && month != null ? (month * 100 >= b1[1] && month * 100 <= b1[3]) : null;
+    const fall = c.fall, work = c.work, avg = bt.idle != null ? 1 - bt.idle / 100 : null, worst = (bt.all || {}).maxdd;
     return `<section class="card col" style="gap:6px">
       <div class="row sb"><div class="eyebrow">Is it working as expected?</div>${c.too_early ? `<span class="pill info">pool: ${c.since_days} day${c.since_days === 1 ? '' : 's'} · too early</span>` : ''}</div>${wait}
-      <div class="small" style="margin-top:4px"><b>This month</b> <span class="num ${U.cls(month)}">${pc(month)}</span></div>
-      ${bullet(month == null ? null : month * 100, b1 && b1[1], b1 && b1[3], b1 && b1[2], -20, 20)}
-      <div class="row sb tiny muted"><span>${b1 ? `normal month ${b1[1]}% … +${b1[3]}% (8 of 10 backtest months)` : 'normal month: after the backtest'}</span><span>${monthOk == null ? '' : monthOk ? 'inside' : 'outside the usual range'}</span></div>
+      <div class="muted tiny">Plan with realistic numbers, not the backtest's</div>
+      ${expectBlock(e, bt)}
       <div class="small" style="margin-top:6px"><b>Fall from the top</b> <span class="num ${U.cls(fall)}">${pc(fall)}</span></div>
       ${bullet(fall == null ? null : fall * 100, worst, 0, null, Math.min(-35, (worst || -30) - 5), 0)}
       <div class="row sb tiny muted"><span>${worst != null ? `backtest's worst fall ${worst}% (since ${String((bt.all || {}).from || '').slice(0, 4)})` : ''}</span><span>${fall != null && worst != null ? (fall * 100 >= worst ? 'inside' : 'past it') : ''}</span></div>
       <div class="small" style="margin-top:6px"><b>Money at work</b> <span class="num">${work == null ? '—' : Math.round(work * 100) + '%'}</span></div>
       ${bullet(work == null ? null : work * 100, null, null, avg == null ? null : avg * 100, 0, 100)}
       <div class="row sb tiny muted"><span>${avg != null ? `backtest average ${Math.round(avg * 100)}% in trades (black mark)` : ''}</span><span>${pv.waiting.length ? pv.waiting.length + ' waiting for money' : ''}</span></div>
-      <div class="muted tiny" style="margin-top:4px">Green band = where the pool's backtest of today's ${pv.members.length} members usually is · black mark = its middle.${c.too_early ? ` The pool started ${since ? U.day(since) : 'recently'}; it is judged against its backtest after 20 trading days.` : ''}</div></section>`;
+      <div class="muted tiny" style="margin-top:4px">Green band = within the backtest's worst fall · black mark = the backtest's average money at work.${c.too_early ? ` The pool started ${since ? U.day(since) : 'recently'}.` : ''}</div></section>`;
   }
 
   function nextCard(d) {
@@ -544,7 +559,7 @@
             <div class="kv"><span>Money put in</span><span class="num">${U.usd(b.net_in, 0)}</span></div>
             <div class="kv"><span>Since the pool started${ds.since ? ' · ' + U.day(ds.since) : ''}</span><b class="num ${U.cls(c.since_ret)}">${pc(c.since_ret, 2)}</b></div>
             ${invLine(pv)}</div></section>
-        ${checkCard(c, pv, ds.since)}
+        ${checkCard(c, pv, ds.since, ds.expect)}
         ${nextCard(d)}
       </div>
       <section class="card col" style="gap:10px" id="rvb"><div><h2 class="h2">Real vs backtest</h2><div class="muted small">The real return (time-weighted, so adding money does not move it) against where today's mix usually was in its backtest, counted from the day the pool started</div></div>
