@@ -1,5 +1,6 @@
-"""Webull login (token) reminders. Webull's OpenAPI tokens last 15 days by default and must be renewed by hand
-(Webull page → Reconnect, then the SMS code in the Webull app within 5 minutes).
+"""Webull login (token) reminders. A Webull OpenAPI token becomes invalid after 15 days in a row without a call; the bot
+calls Webull daily, so the end date keeps moving forward and the steps below only fire when the calls have stopped (or
+Webull ended the token). Renewing is by hand (Webull page → Reconnect, then the SMS code in the Webull app within 5 minutes).
 
 LINE: one message when 5, 3 and 1 day(s) are left, and one when it has ended. If the bot was off past a step, only the
 nearest step is sent (no burst of old reminders). A renewed token (new end date) starts the steps again.

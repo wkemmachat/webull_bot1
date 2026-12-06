@@ -76,10 +76,14 @@ can force On or Off per mode there.
 The Hong Kong test (7234, 7226, 7233) was taken off this page on 29 Oct 2026: Webull Thailand does not allow Hong Kong
 trading for this account (checked in the Webull app). See [Hong Kong ETFs and HKD](#/docs/hongkong).
 
-## Webull login: renew every 15 days
+## Webull login: stays valid while the bot uses it
 
-Webull's OpenAPI login (token) lasts **15 days** by default and is renewed by hand: **Webull page → Reconnect**, then enter the
-SMS code in the Webull app (Menu → Messages → OpenAPI Notifications) within 5 minutes. The bot reminds you:
+Webull's OpenAPI login (token) only becomes invalid after **15 days in a row without any call** to Webull. The bot calls
+Webull every day, so its end date keeps moving forward and it stays valid on its own: Live was last connected by hand on
+28 Oct 2026 and was still valid on 6 Dec 2026, with an end date about 14 days ahead. You only renew when something stopped
+the calls for that long (the server off, new keys) or Webull ended it on its side: **Webull page → Reconnect**, then enter
+the SMS code in the Webull app (Menu → Messages → OpenAPI Notifications) within 5 minutes. The reminders below only come
+when the end date gets close, which means the bot has not reached Webull for about 10 days or more. The bot reminds you:
 
 - **LINE** when 5, 3 and 1 day(s) are left, and once more if it has ended (the last two are sent even in quiet hours);
 - **Home**: an amber banner from 5 days before the end, red on the last day or once it has ended, with a **Renew now** button;

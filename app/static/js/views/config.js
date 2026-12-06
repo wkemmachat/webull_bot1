@@ -130,7 +130,7 @@
         <section class="card col" style="gap:12px"><div class="eyebrow">How connecting works</div>
           <div class="row" style="gap:12px;flex-wrap:nowrap;align-items:flex-start">${U.pill('ok', '1')}<div><b style="font-weight:500">Paste App Key and Secret, then press Connect</b></div></div>
           <div class="row" style="gap:12px;flex-wrap:nowrap;align-items:flex-start">${U.pill('ok', '2')}<div><b style="font-weight:500">Approve the prompt in the Webull app within 5 minutes</b><div class="muted small">Webull app → Menu → Messages → OpenAPI Notifications (SMS code).</div></div></div>
-          <div class="row" style="gap:12px;flex-wrap:nowrap;align-items:flex-start">${U.pill('ok', '3')}<div><b style="font-weight:500">The token is saved on the server</b><div class="muted small">Webull sets how long it lasts (shown above). Before it ends, the Health check and LINE remind you to press Reconnect. The bot never starts a new login by itself.</div></div></div></section>
+          <div class="row" style="gap:12px;flex-wrap:nowrap;align-items:flex-start">${U.pill('ok', '3')}<div><b style="font-weight:500">The token is saved on the server</b><div class="muted small">It stays valid while the bot calls Webull every day: Webull only ends it after 15 days in a row without a call, so the end date shown above keeps moving forward. If it gets close (the bot could not reach Webull), the Health check and LINE remind you to press Reconnect. The bot never starts a new login by itself.</div></div></div></section>
         <div id="acct"></div>`;
       U.on(el, '[data-shared]', 'click', (e, b) => U.busy(b, async () => {
         d = await U.api('/api/webull/test/keys', { body: { shared: +b.dataset.shared } });

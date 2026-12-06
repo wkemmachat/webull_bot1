@@ -1,6 +1,10 @@
 <!--{"title": "Design decisions", "group": "Help"}-->
 # Design decisions (October 2026)
 
+- **Webull login does not need renewing every 15 days** (6 Dec 2026): Webull's rule is "invalid after 15 days in a row
+  without an API call", and the bot calls daily. Live was last connected by hand on 28 Oct and was still valid on 6 Dec,
+  its end date moving forward each day. The reminders stay as they are (they only fire if the calls stop); the wording
+  in the Go-live page and the Webull page was corrected.
 - **Realistic expectations on the Dashboard** (6 Dec 2026, Reality check): "Is it working as expected?" now shows
   what to plan with, +15% to +30% a year and a fall of up to 50% (in dollars on today's pool), instead of the backtest's
   monthly band; Live against its own backtest from the stored weekly reports (each week weighted by the money in each
