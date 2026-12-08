@@ -1,6 +1,13 @@
 <!--{"title": "Design decisions", "group": "Help"}-->
 # Design decisions (October 2026)
 
+- **Expected vs real: from the backtest only** (9 Dec 2026, your choice): the hand-set plan (+15% to +30% a year, from
+  the Reality check's research on live results) and the "fall of up to 50%" line are gone from the card, because no data of
+  the bot supports them. Expected is now the pool backtest of today's members: its typical year (middle 12 months since its
+  start, about +38%) by default, or its 10-year average (about +89.5%) with the switch. The normal range is the backtest's
+  own 10th–90th percentile, unscaled; the fall line shows the backtest's worst fall and its 1-in-10 year. Caveat kept on
+  record: the strategies were picked on these same years and several ETFs are modelled before they listed, so both
+  yardsticks lean high; Live against its own backtest over the same weeks stays the fair short-term check.
 - **Expected vs real, money at work, live vs backtest per member** (8 Dec 2026, your request): three cards. The Dashboard's
   *Expected vs real* shows the plan (+15% to +30% a year) per month and year in % and $, each month's real result against
   it and against a normal range (the pool backtest's 10th–90th percentile ups and downs moved onto the plan's middle,

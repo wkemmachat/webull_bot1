@@ -67,40 +67,42 @@ def _record(start, rets):
     return days, idx
 
 
-BANDS = [[k, -4.0 + 0.0 * k, 2.6 * k, 12.0 * k] for k in range(1, 13)]
+BANDS = [[k, -4.0, 2.6 * k, 12.0 * k] for k in range(1, 13)]
+BT = {"ready": True, "ranges": {"bands": BANDS, "y_p50": 38.2, "y_p10": 0.4}, "periods": {"10Y": {"cagr": 89.5}},
+      "all": {"maxdd": -18.5, "from": "2000-01-03"}}
+E = {"review": "2027-06-07", "doc": None, "track": None}
 
 
-def test_plan_month_and_year_against_the_plan():
+def test_expected_comes_from_the_backtest_typical_year_and_10y_average():
+    """8 Dec 2026: no hand-set plan; the two yardsticks are the backtest's middle 12 months and its 10-year average."""
     days, idx = _record(date(2026, 10, 26), [-0.012] * 4 + [-0.0055] * 20 + [0.003] * 6)
     months = dashpool._month_rows(days, idx, None)
-    e = {"lo": 15, "hi": 30, "fall": 50, "fall_usd": 20000, "review": "2027-06-07", "doc": None, "track": None}
-    p = dashpool.plan(e, days, idx, months, 41_270.0, {"bands": BANDS}, today=days[-1])
-    assert p["month"][0] == pytest.approx(1.15 ** (1 / 12) - 1) and p["month_usd"] == [round(41_270 * (1.15 ** (1 / 12) - 1)), round(41_270 * (1.30 ** (1 / 12) - 1))]
-    assert p["year_usd"] == [round(41_270 * 0.15), round(41_270 * 0.30)]
+    p = dashpool.plan(E, days, idx, months, 41_270.0, BT, today=days[-1])
+    t, a = p["bases"]["typ"], p["bases"]["avg"]
+    assert t["rate"] == pytest.approx(0.382) and a["rate"] == pytest.approx(0.895)
+    assert t["month"] == pytest.approx(1.382 ** (1 / 12) - 1) and t["year_usd"] == round(41_270 * 0.382)
+    assert t["label"] == "Backtest typical year" and a["label"] == "Backtest 10-year average"
     assert p["year_no"] == 1 and p["year_start"] == "2026-10-26" and p["year_end"] == "2027-10-26"
     assert p["real"] == pytest.approx(idx[-1] - 1)
-    assert p["verdict"] == "early" and p["where"] == "below"
-    assert p["need"][0] == pytest.approx(1.15 / idx[-1] - 1)
+    assert t["verdict"] == "early" and t["where"] == "below"
+    assert t["need"] == pytest.approx(1.382 / idx[-1] - 1) and a["need"] == pytest.approx(1.895 / idx[-1] - 1)
     oct_, nov, dec = p["months"]
-    assert oct_["result"] == "short" and oct_["first"]
-    assert nov["full"] and nov["range"] is not None and nov["result"] == "below_range"
-    mid = (1.15 * 1.30) ** 0.5 - 1
-    m1 = (1 + mid) ** (1 / 12) - 1
-    assert nov["range"][0] == pytest.approx((1 + m1) * 0.96 / 1.026 - 1)
-    assert dec["partial"] and dec["result"] == "ahead"
-    assert p["path"][12][1:] == [15.0, 30.0] and p["band"][1][0] == 1
-    assert p["curve"][0] == [0, 0.0]
+    assert oct_["first"] and t["rows"][0]["result"] == "short"
+    assert nov["full"] and nov["range"] == [-0.04, 0.12] and t["rows"][1]["result"] == "below_range"
+    assert dec["partial"] and t["rows"][2]["result"] == "ahead"
+    assert p["range_year"] == [-0.04, 1.44] and p["worst"] == -18.5 and p["worst_usd"] == round(41_270 * 0.185)
+    assert p["bad_year"] == 0.4 and p["since"] == "2000"
+    assert t["path"][12] == [12, 38.2] and p["band"][1] == [1, -4.0, 12.0] and p["curve"][0] == [0, 0.0]
 
 
-def test_plan_year_two_and_verdict_after_three_months():
+def test_plan_waits_for_the_backtest_and_counts_years():
     days, idx = _record(date(2025, 1, 6), [0.0006] * 300)        # past one year: year 2 counts from 6 Jan 2026
-    p = dashpool.plan({"lo": 15, "hi": 30, "fall": 50}, days, idx, dashpool._month_rows(days, idx, None), 10_000.0, None, today=days[-1])
-    assert p["year_no"] == 2 and p["year_start"] == "2026-01-06"
-    assert p["months_in"] > 1 and p["band"] is None and p["range_now"] is None
-    days, idx = _record(date(2026, 1, 5), [0.0015] * 80)
-    p = dashpool.plan({"lo": 15, "hi": 30, "fall": 50}, days, idx, dashpool._month_rows(days, idx, None), 10_000.0, {"bands": BANDS}, today=days[-1])
-    assert p["months_in"] >= 3 and p["verdict"] == "ahead"
-    assert dashpool.plan({"lo": 15, "hi": 30, "fall": 50}, [date(2026, 1, 5)], [1.0], [], 1.0, None) is None
+    p = dashpool.plan(E, days, idx, dashpool._month_rows(days, idx, None), 10_000.0, {"ready": False}, today=days[-1])
+    assert p["year_no"] == 2 and p["year_start"] == "2026-01-06" and p["pending"] and p["bases"] == {} and p["band"] is None
+    days, idx = _record(date(2026, 1, 5), [0.0022] * 80)     # +19% in 3.7 months: above the typical year, below the 10-year average
+    p = dashpool.plan(E, days, idx, dashpool._month_rows(days, idx, None), 10_000.0, BT, today=days[-1])
+    assert p["months_in"] >= 3 and p["bases"]["typ"]["verdict"] == "ahead" and p["bases"]["avg"]["verdict"] == "below"
+    assert dashpool.plan(E, [date(2026, 1, 5)], [1.0], [], 1.0, None) is None
 
 
 def test_live_vs_backtest_per_member(clean):

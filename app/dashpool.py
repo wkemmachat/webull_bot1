@@ -161,15 +161,10 @@ def _g(r: float, months: float) -> float:
     return (1 + r) ** (months / 12) - 1
 
 
-def _scaled(bands: list, mid: float, k: int):
-    """The backtest's normal range over k months (10th–90th percentile), moved onto the plan: the backtest's ups and downs
-    around its middle, around the plan's middle instead (the backtest's own middle is far above any realistic plan)."""
+def _band(bands: list, k: int):
+    """The backtest's normal range over k months: the 10th and 90th percentile of its k-month returns (fractions)."""
     b = next((x for x in bands or [] if x[0] == k), None)
-    if not b:
-        return None
-    m = _g(mid, k)
-    p10, p50, p90 = (v / 100 for v in b[1:])
-    return [(1 + m) * (1 + p10) / (1 + p50) - 1, (1 + m) * (1 + p90) / (1 + p50) - 1]
+    return [b[1] / 100, b[3] / 100] if b else None
 
 
 def _add_years(d: date, n: int) -> date:
@@ -179,15 +174,54 @@ def _add_years(d: date, n: int) -> date:
         return d.replace(year=d.year + n, day=28)
 
 
-def plan(e: dict, days: list, idx: list, months: list, total: float, ranges: dict | None, today: date | None = None) -> dict | None:
-    """Expected vs real: the plan (+lo% to +hi% a year) per month and per year in % and $ on today's money, the real result
-    of each month and of the current year of the Live record against it, the normal range (the backtest's ups and downs moved
-    onto the plan) and what the rest of the year needs to reach the plan."""
+BASES = (("typ", "Backtest typical year"), ("avg", "Backtest 10-year average"))
+
+
+def _basis(r: float, real: float, mo: float, months: list, bands: list, total: float) -> dict:
+    """One yardstick (a yearly rate from the backtest): expected a month, a year and by now, each month's result, the
+    year's verdict and what the rest of the year needs."""
+    exp_now = _g(r, mo)
+    k = int(round(mo))
+    rng = _band(bands, k) if k >= 1 else None
+    if mo < EARLY_MONTHS:
+        verdict = "early"
+    elif rng and real < rng[0]:
+        verdict = "below_range"
+    elif rng and real > rng[1]:
+        verdict = "above_range"
+    else:
+        verdict = "below" if real < exp_now else "ahead"
+    one = _band(bands, 1)
+    rows = []
+    for m in months:
+        f = 1.0 if m["full"] else min(m["n"] / 21, 1.0)
+        ex = _g(r, f)
+        v = m["ret"]
+        if m["n"] < SHORT_DAYS and not m["full"]:
+            res = "short"
+        elif m["full"] and one and v < one[0]:
+            res = "below_range"
+        elif m["full"] and one and v > one[1]:
+            res = "above_range"
+        else:
+            res = "below" if v < ex else "ahead"
+        rows.append({"exp": ex, "result": res})
+    return {"rate": r, "month": _g(r, 1), "month_usd": round(total * _g(r, 1)), "year_usd": round(total * r), "exp_now": exp_now,
+            "need": (1 + r) / (1 + real) - 1, "verdict": verdict, "where": "below" if real < exp_now else "ahead", "rows": rows,
+            "path": [[j, round(_g(r, j) * 100, 2)] for j in range(13)]}
+
+
+def plan(e: dict, days: list, idx: list, months: list, total: float, bt: dict | None, today: date | None = None) -> dict | None:
+    """Expected vs real, from the pool backtest of today's members only (8 Dec 2026, your choice): two yardsticks, the
+    backtest's typical year (the middle of all its 12-month stretches since its start) and its 10-year average a year.
+    Per yardstick: expected a month, a year and by now in % and $ on today's money, each month's result and the current
+    year of the Live record against it, and what the rest of the year needs. The normal range is the backtest's own
+    10th–90th percentile over that many months; the fall to be ready for is the backtest's worst."""
     if len(idx) < 2:
         return None
-    lo, hi = e["lo"] / 100, e["hi"] / 100
-    mid = ((1 + lo) * (1 + hi)) ** 0.5 - 1
-    bands = (ranges or {}).get("bands") or []
+    bt = bt if bt and bt.get("ready") and not bt.get("error") else {}
+    ranges, periods, allp = bt.get("ranges") or {}, bt.get("periods") or {}, bt.get("all") or {}
+    bands = ranges.get("bands") or []
     start = days[0]
     today = today or days[-1]
     yr = 0
@@ -200,21 +234,7 @@ def plan(e: dict, days: list, idx: list, months: list, total: float, ranges: dic
             base = x
     real = idx[-1] / base - 1
     mo = max((today - ys).days, 0) / 365.25 * 12
-    exp_now = [_g(lo, mo), _g(hi, mo)]
-    k = int(round(mo))
-    rng = _scaled(bands, mid, k) if k >= 1 else None
-    if mo < EARLY_MONTHS:
-        verdict = "early"
-    elif rng and real < rng[0]:
-        verdict = "below_range"
-    elif real < exp_now[0]:
-        verdict = "below"
-    elif real > exp_now[1]:
-        verdict = "ahead"
-    else:
-        verdict = "on"
-    where = "below" if real < exp_now[0] else "ahead" if real > exp_now[1] else "on"
-    one = _scaled(bands, mid, 1)
+    one = _band(bands, 1)
     rows = []
     for r in months:
         y, m = r["y"], r["m"]
@@ -223,31 +243,24 @@ def plan(e: dict, days: list, idx: list, months: list, total: float, ranges: dic
         n = r.get("n") or 0
         first = (y, m) == (start.year, start.month) and start.day > 3
         full = not r.get("partial") and not first and n >= FULL_MONTH_DAYS
-        f = 1.0 if full else min(n / 21, 1.0)
-        ex = [_g(lo, f), _g(hi, f)]
-        v = r["ret"]
-        if n < SHORT_DAYS and not full:
-            res = "short"
-        elif full and one and v < one[0]:
-            res = "below_range"
-        elif full and one and v > one[1]:
-            res = "above_range"
-        else:
-            res = "below" if v < ex[0] else "ahead" if v > ex[1] else "on"
-        rows.append({"y": y, "m": m, "ret": v, "n": n, "full": full, "partial": bool(r.get("partial")), "first": first,
-                     "d0": r.get("d0"), "d1": r.get("d1"), "exp": ex, "range": one if full else None, "result": res})
+        rows.append({"y": y, "m": m, "ret": r["ret"], "n": n, "full": full, "partial": bool(r.get("partial")), "first": first,
+                     "d0": r.get("d0"), "d1": r.get("d1"), "range": one if full else None})
+    rates = {"typ": ranges.get("y_p50"), "avg": (periods.get("10Y") or {}).get("cagr")}
+    bases = {}
+    for key, label in BASES:
+        if rates[key] is not None:
+            bases[key] = _basis(rates[key] / 100, real, mo, rows, bands, total) | {"label": label}
     curve = [[(d - ys).days, round((x / base - 1) * 100, 2)] for d, x in zip(days, idx) if d >= ys]
     if not curve or curve[0][0] > 0:
         curve.insert(0, [0, 0.0])
-    path = [[j, round(_g(lo, j) * 100, 2), round(_g(hi, j) * 100, 2)] for j in range(13)]
-    band = [[0, 0.0, 0.0]] + [[j, round(x[0] * 100, 2), round(x[1] * 100, 2)] for j in range(1, 13) if (x := _scaled(bands, mid, j))]
-    ml, mh = _g(lo, 1), _g(hi, 1)
-    return {"lo": e["lo"], "hi": e["hi"], "fall": e["fall"], "fall_usd": e.get("fall_usd"), "review": e.get("review"), "doc": e.get("doc"),
-            "track": e.get("track"), "total": round(total, 2), "month": [ml, mh], "month_usd": [round(total * ml), round(total * mh)],
-            "year_usd": [round(total * lo), round(total * hi)], "start": str(start), "year_no": yr + 1, "year_start": str(ys),
-            "year_end": str(ye), "year_days": (ye - ys).days, "months_in": round(mo, 2), "real": real, "exp_now": exp_now,
-            "range_now": rng, "range_year": _scaled(bands, mid, 12), "need": [(1 + lo) / (1 + real) - 1, (1 + hi) / (1 + real) - 1],
-            "verdict": verdict, "where": where, "months": rows, "curve": curve, "path": path, "band": band if len(band) > 1 else None}
+    band = [[0, 0.0, 0.0]] + [[j, round(x[0] * 100, 2), round(x[1] * 100, 2)] for j in range(1, 13) if (x := _band(bands, j))]
+    worst = allp.get("maxdd")
+    return {"bases": bases, "pending": not bases, "total": round(total, 2), "start": str(start), "year_no": yr + 1, "year_start": str(ys),
+            "year_end": str(ye), "year_days": (ye - ys).days, "months_in": round(mo, 2), "real": real,
+            "range_now": _band(bands, int(round(mo))) if mo >= 0.5 else None, "range_year": _band(bands, 12),
+            "bad_year": ranges.get("y_p10"), "since": (allp.get("from") or "")[:4] or None, "months": rows, "curve": curve,
+            "band": band if len(band) > 1 else None, "worst": worst, "worst_usd": round(total * -worst / 100) if worst is not None else None,
+            "review": e.get("review"), "doc": e.get("doc"), "track": e.get("track")}
 
 
 def work(pv: dict, bt: dict) -> dict:
@@ -304,8 +317,7 @@ def build(mode: str, d: dict) -> dict:
     out["check"] = check
     out["expect"] = expect(mode, pv["total"])
     try:
-        out["plan"] = plan(out["expect"], days, idx, out.get("months") or [], pv["total"], bt.get("ranges") if bt.get("ready") else None,
-                           today=md.now_utc().astimezone(NY).date())
+        out["plan"] = plan(out["expect"], days, idx, out.get("months") or [], pv["total"], bt, today=md.now_utc().astimezone(NY).date())
     except Exception as e:
         log.warning("expected vs real: %s", e)
         out["plan"] = None
