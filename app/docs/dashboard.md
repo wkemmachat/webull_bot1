@@ -16,16 +16,29 @@ top to bottom:
 2. **How much, and how is it doing?** The pool's value (strategies + free cash), today, this month, the **real return**
    (time-weighted: adding or taking out money does not move it), profit since start, money put in, and the result **since the
    pool started**.
-3. **Is it working as expected?** This month, the fall from the top and money at work, each against the normal range of the
-   pool's own backtest of today's members (green band = 8 of 10 backtest months; black mark = its middle). For the first 20
-   trading days of the pool it says *too early*.
+3. **Is it working as expected?** The plan (+15% to +30% a year), the fall from the top against the backtest's worst, and
+   money at work against the backtest's average. For the first 20 trading days of the pool it says *too early*.
 4. **What happens next?** Tonight's decision time, the orders planned for the next open (with the pool money each buy gets), and
    the free cash after.
+
+Below that, **Expected vs real**: what to expect a month and a year (in % and in $ on today's pool), expected by now
+against the real result of the current year of the record, a chart of the year with the plan and the normal ups and downs,
+and a table of each month: real, expected, the normal range and a result (*Too short* under 5 trading days; a full month is
+*Below range* / *Below plan* / *On plan* / *Ahead* / *Above range*). The year line says what the rest of the year needs to
+reach the plan, whether Live followed its own backtest over the same weeks (so a loss can be told apart: the market or the
+bot) and the fall to be ready for. The **normal range** is the pool backtest's ups and downs (10th–90th percentile over that
+many months) moved onto the plan's middle: the backtest's own middle is far above any realistic plan. The year's verdict
+counts from 3 months in.
 
 Below: **Real vs backtest** (the real return since the start against the backtest's usual range, drawn from the day the pool
 started), **Members now** (in a trade · buys at the next open · waiting for money · money coming back; members with no signal
 as chips), **Pool backtest · today's members** (value from 100 on a log scale for 5Y / 10Y / since the start, the
-under-water chart with the 80/85/90th percentile depths and today, and *After a fall this deep*), **Where the money is** (by market, with the group cap), **New 2x ETFs** ([2x ETF watch](#/docs/etf-watch)), the
+under-water chart with the 80/85/90th percentile depths and today, and *After a fall this deep*), **Money at work** (today's
+share in trades split into bets on a rise, bets on a fall and cash; how many members hold something; where today ranks among the
+backtest's days, counted from the first day most of today's members had history; and the backtest's average share in trades
+and members holding in named bad times — 2020 Covid crash, 2022 bear market, 2025 tariff drop … — and good times, in dollars at
+today's pool. *Light* / *Normal* / *Heavy* = below the 25th / between / above the 75th percentile. It describes what the trend
+has been, not a forecast), **Where the money is** (by market, with the group cap), **New 2x ETFs** ([2x ETF watch](#/docs/etf-watch)), the
 **Profit & loss by strategy** card described below, **Month by month** (real, time-weighted; darker cells are outside the
 usual month), **What to expect from this mix** (the pool backtest: plan a year after a haircut, worst fall, a bad year,
 1/3/5/10 years and the whole history), **Traded** and **Recent activity**.

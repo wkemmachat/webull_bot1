@@ -42,38 +42,141 @@
       ${mid != null ? `<span style="position:absolute;top:-3px;bottom:-3px;width:2px;left:${X(mid)}%;background:var(--text)"></span>` : ''}</div>`;
   }
 
-  /* realistic expectations (app/dashpool.py EXPECT, the Reality check of 6 Dec 2026) and Live against its own backtest */
-  function expectBlock(e, bt) {
-    if (!e) return '';
-    const tr = e.track, cagr = ((bt || {}).periods || {})['10Y'];
-    const look = { ahead: ['ok', 'ahead of it'], following: ['ok', 'following it'], behind: ['warn', 'behind it'] };
-    const v = tr && look[tr.verdict];
-    const rv = e.review ? new Date(e.review + 'T12:00:00Z') : null;
-    return `<div class="xp-tiles"><div><div class="muted tiny">Expect a year</div><b class="num">+${e.lo}% to +${e.hi}%</b>
-        <div class="muted tiny">${cagr && cagr.cagr != null ? `backtest says +${Math.round(cagr.cagr)}%` : 'not the backtest\'s figure'}</div></div>
-      <div><div class="muted tiny">Be ready for a fall of</div><b class="num dn">−${e.fall}%</b>
-        <div class="muted tiny">${e.fall_usd ? `<span class="num dn">−${U.usd(e.fall_usd, 0)}</span> on today's pool` : 'of the pool'}</div></div></div>
-      ${tr ? `<div class="muted tiny" style="margin-top:2px">Live vs its own backtest, same days · ${tr.weeks} weekly report${tr.weeks === 1 ? '' : 's'} since ${tr.from ? new Date(tr.from + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : '—'}</div>
-      <div class="row sb small" style="gap:8px;flex-wrap:wrap"><span>Live <b class="num ${U.cls(tr.live)}">${pc(tr.live)}</b> · backtest <b class="num ${U.cls(tr.bt)}">${pc(tr.bt)}</b></span>${v ? U.pill(v[0], v[1]) : ''}</div>` : ''}
-      <div class="row sb tiny muted xp-foot"><span>Review: <b style="color:var(--text)">${rv ? rv.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '—'}</b> · judge on tracking, not on the money result</span>
-        ${e.doc ? `<a href="${U.esc(e.doc)}" target="_blank" rel="noopener">Reality check →</a>` : ''}</div>`;
-  }
-
   function checkCard(c, pv, since, e) {
     const bt = c.bt || {};
     const wait = !bt.ready ? `<div class="muted small"><span class="spin"></span> The backtest of today's members is running (${bt.done || 0} of ${bt.of || '…'})…</div>` : '';
     const fall = c.fall, work = c.work, avg = bt.idle != null ? 1 - bt.idle / 100 : null, worst = (bt.all || {}).maxdd;
     return `<section class="card col" style="gap:6px">
       <div class="row sb"><div class="eyebrow">Is it working as expected?</div>${c.too_early ? `<span class="pill info">pool: ${c.since_days} day${c.since_days === 1 ? '' : 's'} · too early</span>` : ''}</div>${wait}
-      <div class="muted tiny">Plan with realistic numbers, not the backtest's</div>
-      ${expectBlock(e, bt)}
+      ${planLine(e)}
       <div class="small" style="margin-top:6px"><b>Fall from the top</b> <span class="num ${U.cls(fall)}">${pc(fall)}</span></div>
       ${bullet(fall == null ? null : fall * 100, worst, 0, null, Math.min(-35, (worst || -30) - 5), 0)}
       <div class="row sb tiny muted"><span>${worst != null ? `backtest's worst fall ${worst}% (since ${String((bt.all || {}).from || '').slice(0, 4)})` : ''}</span><span>${fall != null && worst != null ? (fall * 100 >= worst ? 'inside' : 'past it') : ''}</span></div>
       <div class="small" style="margin-top:6px"><b>Money at work</b> <span class="num">${work == null ? '—' : Math.round(work * 100) + '%'}</span></div>
       ${bullet(work == null ? null : work * 100, null, null, avg == null ? null : avg * 100, 0, 100)}
-      <div class="row sb tiny muted"><span>${avg != null ? `backtest average ${Math.round(avg * 100)}% in trades (black mark)` : ''}</span><span>${pv.waiting.length ? pv.waiting.length + ' waiting for money' : ''}</span></div>
+      <div class="row sb tiny muted"><span>${avg != null ? `backtest average ${Math.round(avg * 100)}% in trades (black mark)` : ''}</span><span>${pv.waiting.length ? pv.waiting.length + ' waiting for money' : '<a href="#xr-work" data-pa="work">Money at work →</a>'}</span></div>
       <div class="muted tiny" style="margin-top:4px">Green band = within the backtest's worst fall · black mark = the backtest's average money at work.${c.too_early ? ` The pool started ${since ? U.day(since) : 'recently'}.` : ''}</div></section>`;
+  }
+
+  /* ---------------------------------------------- expected vs real (app/dashpool.py plan): the plan per month and year, each
+     month's real result against it, the current year of the Live record on a chart, what the rest of the year needs */
+  const rg = (a, b, d = 1) => (a == null ? '—' : `${a >= 0 ? '+' : '−'}${Math.abs(a * 100).toFixed(d)}${b == null ? '%' : (b >= 0 && a >= 0 ? '–' + (b * 100).toFixed(d) + '%' : '% to ' + (b >= 0 ? '+' : '−') + Math.abs(b * 100).toFixed(d) + '%')}`);
+  const k$ = (x) => (Math.abs(x) >= 10000 ? '$' + (x / 1000).toFixed(1) + 'k' : U.usd(x, 0));
+  const RES = { short: ['', 'Too short'], early: ['info', 'Too early'], below_range: ['err', 'Below range'], below: ['warn', 'Below plan'],
+    on: ['ok', 'On plan'], ahead: ['ok', 'Ahead'], above_range: ['ok', 'Above range'] };
+  const dShort = (s) => (s ? new Date(s + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '—');
+
+  function planLine(e) {
+    if (!e) return '';
+    return `<div class="kv" style="padding-top:2px"><span>Plan <span class="muted tiny">realistic, not the backtest's</span></span><b class="num">+${e.lo}% to +${e.hi}% a year</b></div>
+      <div class="muted tiny"><a href="#xr" data-pa="plan">Expected vs real →</a></div>`;
+  }
+
+  function planChart(p) {
+    const narrow = window.matchMedia && window.matchMedia('(max-width: 600px)').matches;   // phone: fewer units, so the text stays readable
+    const W = narrow ? 360 : 640, H = narrow ? 230 : 210, L = 40, R = 38, T = 12, B = 26, Y = p.year_days || 365;
+    const pts = p.curve || [], band = p.band || [], path = p.path || [];
+    const vals = [0, ...pts.map((x) => x[1]), ...path.map((x) => x[2]), ...band.map((x) => x[1]), ...band.map((x) => x[2])];
+    let lo = Math.min(-10, ...vals), hi = Math.max(20, ...vals);
+    lo = Math.floor(lo / 10) * 10; hi = Math.ceil(hi / 10) * 10;
+    const X = (d) => L + (W - L - R) * Math.min(Math.max(d / Y, 0), 1), Yp = (v) => T + (H - T - B) * (hi - v) / (hi - lo);
+    const mD = (k) => k * Y / 12;
+    const ticks = []; for (let v = lo; v <= hi; v += (hi - lo > 60 ? 20 : 10)) ticks.push(v);
+    const grid = ticks.map((v) => `<line x1="${L}" x2="${W - R}" y1="${Yp(v)}" y2="${Yp(v)}" stroke="var(--line${v === 0 ? '' : '2'})" stroke-width="${v === 0 ? 1.2 : 1}"/><text x="${L - 6}" y="${Yp(v) + 4}" text-anchor="end" class="xr-ax">${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)}%</text>`).join('');
+    const poly = (rows) => rows.map((x) => `${X(mD(x[0])).toFixed(1)},${Yp(x[2]).toFixed(1)}`).join(' ') + ' ' + rows.slice().reverse().map((x) => `${X(mD(x[0])).toFixed(1)},${Yp(x[1]).toFixed(1)}`).join(' ');
+    const ys = new Date(p.year_start + 'T12:00:00Z');
+    const xl = (narrow ? [0, 6, 12] : [0, 3, 6, 9, 12]).map((k) => { const d = new Date(ys); d.setUTCMonth(d.getUTCMonth() + k);
+      return `<text x="${X(mD(k))}" y="${H - 8}" text-anchor="${k === 0 ? 'start' : k === 12 ? 'end' : 'middle'}" class="xr-ax">${k === 0 || k === 12 ? d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: k === 12 ? 'numeric' : undefined, timeZone: 'UTC' }) : MON[d.getUTCMonth()]}</text>`; }).join('');
+    const last = pts[pts.length - 1];
+    const line = pts.map((x) => `${X(x[0]).toFixed(1)},${Yp(x[1]).toFixed(1)}`).join(' ');
+    const lx = last ? X(last[0]) : L, flip = lx > W - R - 110;
+    const endP = path[path.length - 1];
+    return `<svg class="xr-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Real result this year against the plan">${grid}
+      ${band.length > 1 ? `<polygon points="${poly(band)}" fill="color-mix(in srgb,var(--muted) 16%,transparent)"/>` : ''}
+      <polygon points="${poly(path)}" fill="color-mix(in srgb,var(--ok-fg) 30%,transparent)"/>
+      ${endP ? `<text x="${W - R + 5}" y="${Yp(endP[2]) + 4}" class="xr-ax">+${p.hi}%</text><text x="${W - R + 5}" y="${Yp(endP[1]) + 4}" class="xr-ax">+${p.lo}%</text>` : ''}
+      ${pts.length > 1 ? `<polyline points="${line}" fill="none" stroke="var(--text)" stroke-width="2.4" stroke-linejoin="round"/>` : ''}
+      ${last ? `<circle cx="${lx}" cy="${Yp(last[1])}" r="4" fill="var(--text)"/><text x="${flip ? lx - 8 : lx + 8}" y="${Yp(last[1]) + (last[1] < 0 ? 16 : -8)}" text-anchor="${flip ? 'end' : 'start'}" class="xr-ax xr-now">today ${last[1] > 0 ? '+' : last[1] < 0 ? '−' : ''}${Math.abs(last[1]).toFixed(1)}%</text>` : ''}
+      ${xl}</svg>`;
+  }
+
+  function planCard(ds) {
+    const p = ds.plan;
+    if (!p) return '';
+    const where = { below: ['warn', 'Below plan'], on: ['ok', 'On plan'], ahead: ['ok', 'Ahead of plan'] }[p.where];
+    const head = [U.pill(where[0], where[1]), p.verdict === 'early' ? U.pill('info', 'too early to judge') : p.verdict === 'below_range' ? U.pill('err', 'below the normal range') : ''].join(' ');
+    const wk = Math.round(p.months_in * 4.35);
+    const tile = (k, v, n, c) => `<div class="xr-tile"><div class="muted tiny">${k}</div><b class="num${c ? ' ' + c : ''}">${v}</b><div class="muted tiny">${n}</div></div>`;
+    const row = (lab, sub, real, ex, nr, res, strong) => `<div class="xr-row${strong ? ' xr-yr' : ''}"><div>${lab}${sub ? `<div class="muted tiny">${sub}</div>` : ''}</div>
+      <b class="num xr-r ${U.cls(real)}">${pc(real)}</b><span class="num xr-e"><span class="xr-k">Expected </span>${ex}</span><span class="num xr-n"><span class="xr-k">Normal range </span>${nr}</span><span class="xr-c">${res ? U.pill(res[0], res[1]) : ''}</span></div>`;
+    const rows = p.months.map((m) => {
+      const sub = m.first ? `${new Date(m.d0 + 'T12:00:00Z').getUTCDate()}–${new Date(m.d1 + 'T12:00:00Z').getUTCDate()} ${MON[m.m - 1]} · ${m.n} day${m.n === 1 ? '' : 's'}` : m.partial ? `so far · ${m.n} day${m.n === 1 ? '' : 's'}` : '';
+      return row(`${MON[m.m - 1]} ${m.y}`, sub, m.ret, rg(m.exp[0], m.exp[1]), m.range ? rg(m.range[0], m.range[1], 0) : '—', RES[m.result]);
+    }).reverse().join('');
+    const yr = row(`Year ${p.year_no}`, `${dShort(p.year_start)} → ${dShort(p.year_end)}`, p.real, `+${p.lo}–${p.hi}%`, p.range_year ? rg(p.range_year[0], p.range_year[1], 0) : '—', RES[p.verdict === 'early' ? 'early' : p.verdict], true);
+    const tr = p.track;
+    let trTxt = '';
+    if (tr) {
+      const gap = (tr.live - tr.bt) * 100;
+      trTxt = `<div><span aria-hidden="true">⚖</span> Backtest over the same ${tr.weeks} week${tr.weeks === 1 ? '' : 's'}: <b class="num ${U.cls(tr.bt)}">${pc(tr.bt)}</b>, live <b class="num ${U.cls(tr.live)}">${pc(tr.live)}</b>. ${
+        gap > 5 ? 'Live did better than its own backtest: the loss came from the market, not the bot.' : gap < -5 ? 'Live is behind its own backtest: see Live vs backtest on the Money page.' : 'Live is following its own backtest.'}</div>`;
+    }
+    return `<section class="card col" style="gap:12px" id="xr">
+      <div class="row sb" style="flex-wrap:wrap;gap:8px"><div><h2 class="h2">Expected vs real</h2><div class="muted small">Plan +${p.lo}% to +${p.hi}% a year (realistic, not the backtest's) · $ on today's ${k$(p.total)}</div></div><div class="row" style="gap:6px">${head}</div></div>
+      <div class="xr-tiles">
+        ${tile('Expected a month', rg(p.month[0], p.month[1]), `${k$(p.month_usd[0])} to ${k$(p.month_usd[1])}`)}
+        ${tile('Expected a year', `+${p.lo}–${p.hi}%`, `${k$(p.year_usd[0])} to ${k$(p.year_usd[1])}`)}
+        ${tile('Expected by now', rg(p.exp_now[0], p.exp_now[1]), `${wk} week${wk === 1 ? '' : 's'} into year ${p.year_no}`)}
+        ${tile('Real by now', pc(p.real), `since ${dShort(p.year_start)}`, p.real < p.exp_now[0] ? 'dn' : 'up')}</div>
+      ${planChart(p)}
+      <div class="row small muted" style="gap:16px;flex-wrap:wrap"><span class="row" style="gap:6px"><i class="xr-lg" style="background:var(--text);height:3px"></i>Real</span>
+        <span class="row" style="gap:6px"><i class="xr-lg" style="background:color-mix(in srgb,var(--ok-fg) 45%,transparent)"></i>Plan +${p.lo}% to +${p.hi}% a year</span>
+        ${p.band ? `<span class="row" style="gap:6px"><i class="xr-lg" style="background:color-mix(in srgb,var(--muted) 30%,transparent)"></i>Normal ups and downs (9 in 10 stretches)</span>` : ''}</div>
+      <div class="xr-tab"><div class="xr-row xr-h"><span>Month</span><span class="xr-r">Real</span><span class="xr-e">Expected</span><span class="xr-n">Normal range</span><span class="xr-c">Result</span></div>${rows}${yr}</div>
+      <div class="col small" style="gap:6px;border-top:1px solid var(--line2);padding-top:10px">
+        <div><span aria-hidden="true">⚑</span> To reach the plan by ${dShort(p.year_end)}, the rest of year ${p.year_no} needs <b class="num">${rg(p.need[0], p.need[1], 0)}</b>.</div>
+        ${trTxt}
+        <div><span aria-hidden="true">⚠</span> Be ready for a fall of <b class="num dn">−${p.fall}%</b>${p.fall_usd ? ` (<span class="num dn">−${k$(p.fall_usd)}</span> on today's pool)` : ''} on the way.</div></div>
+      <div class="row sb tiny muted xp-foot"><span>Normal range: the backtest's ups and downs, moved onto the plan. A month is judged once it is full; the year from 3 months in. Review: <b style="color:var(--text)">${dShort(p.review)}</b></span>
+        ${p.doc ? `<a href="${U.esc(p.doc)}" target="_blank" rel="noopener">Reality check →</a>` : ''}</div></section>`;
+  }
+
+  /* ---------------------------------------------- money at work (app/dashpool.py work): today against the pool backtest of
+     today's members, and how much those rules had in trades in bad and in good times */
+  function workCard(ds) {
+    const w = ds.work;
+    if (!w) return '';
+    const h = w.hist, T = w.total || 1, sh = w.share;
+    const lvl = h && h.level ? { light: ['warn', 'Light'], normal: ['ok', 'Normal'], heavy: ['info', 'Heavy'] }[h.level] : null;
+    const pct0 = (x) => (x == null ? '—' : Math.round(x * 100) + '%');
+    const tile = (k, v, n) => `<div class="xr-tile"><div class="muted tiny">${k}</div><b class="num">${v}</b><div class="muted tiny">${n}</div></div>`;
+    const seg = (v, c, t) => (v > 0.5 ? `<i title="${t}" style="width:${v / T * 100}%;background:${c}"></i>` : '');
+    const split = `<div class="wk-bar">${seg(w.rise, 'var(--up)', 'Bets on a rise')}${seg(w.fall, 'var(--dn)', 'Bets on a fall')}${seg(w.cash, 'var(--line)', 'Cash')}</div>
+      <div class="row tiny muted" style="gap:14px;flex-wrap:wrap"><span class="row" style="gap:5px"><i class="xr-lg" style="background:var(--up);width:9px;height:9px"></i>Bets on a rise ${k$(w.rise)}</span>
+        <span class="row" style="gap:5px"><i class="xr-lg" style="background:var(--dn);width:9px;height:9px"></i>Bets on a fall (hedges, short legs) ${k$(w.fall)}</span>
+        <span class="row" style="gap:5px"><i class="xr-lg" style="background:var(--line);width:9px;height:9px"></i>Cash ${k$(w.cash)}</span></div>`;
+    let hist = `<div class="muted small"><span class="spin"></span> Working out the history from the pool backtest…</div>`;
+    const bt0 = ds.check.bt || {};
+    if (bt0.ready && !h) hist = `<div class="muted small">${bt0.error ? 'The backtest of today\'s members did not run: ' + U.esc(bt0.error) : 'Not enough backtest history for today\'s members.'}</div>`;
+    if (h) {
+      const yr = String(h.from).slice(0, 4);
+      const rank = h.rank == null ? null : Math.round(h.rank);
+      const say = rank == null ? '' : rank < 50 ? `Less in trades than on <b>${100 - rank}%</b> of days since ${yr}` : `More in trades than on <b>${rank}%</b> of days since ${yr}`;
+      const per = h.periods.map((x) => `<div class="wk-row"><span>${U.pill(x.kind === 'bad' ? 'err' : 'ok', x.kind === 'bad' ? 'Bad' : 'Good')} ${U.esc(x.label)}</span><span class="num">${pct0(x.work)}</span><span class="num">${x.npos.toFixed(0)}</span><span class="num">${k$(x.work * T)}</span></div>`).join('');
+      hist = `<div class="small muted" style="margin-top:4px">Where today sits in the backtest's days since ${yr}</div>
+        <div class="wk-rank"><i class="wk-mid" style="left:${h.p25 * 100}%;width:${(h.p75 - h.p25) * 100}%"></i><i class="wk-avg" style="left:${h.avg * 100}%"></i>${sh != null ? `<i class="wk-now" style="left:${sh * 100}%"></i>` : ''}</div>
+        <div class="row sb tiny muted"><span>0% in trades</span><span>100%</span></div>
+        <div class="small">${say}. <span class="muted">Grey: the middle half of days · line: the average.</span></div>
+        <div class="small muted" style="margin-top:6px">Bad times and good times, at today's ${k$(T)}</div>
+        <div class="wk-tab"><div class="wk-row wk-h"><span>Period</span><span>In trades</span><span>Holding</span><span>$ at work</span></div>${per}
+          <div class="wk-row wk-today"><span>Today</span><span class="num">${pct0(sh)}</span><span class="num">${w.holding}</span><span class="num">${k$(w.in_trades)}</span></div>
+          <div class="wk-row muted"><span>Backtest today <span class="tiny">same rules, model</span></span><span class="num">${pct0(h.bt_now)}</span><span class="num">${h.bt_npos}</span><span class="num">${k$(h.bt_now * T)}</span></div></div>`;
+    }
+    return `<section class="card col" style="gap:10px" id="xr-work">
+      <div class="row sb" style="gap:8px"><div><h2 class="h2">Money at work</h2><div class="muted small">Today against the backtest of today's ${w.members} members</div></div>${lvl ? U.pill(lvl[0], lvl[1]) : ''}</div>
+      <div class="xr-tiles">${tile('In trades today', pct0(sh), `${k$(w.in_trades)} of ${k$(T)}`)}${tile('Holding', `${w.holding} of ${w.members}`, `${w.out} out of the market`)}${h ? tile('Normal day', pct0(h.avg), `average since ${String(h.from).slice(0, 4)}`) : ''}</div>
+      ${split}${hist}
+      <div class="muted tiny">Shows what the trend has been, not a forecast: low means the rules have stepped aside after prices weakened.</div></section>`;
   }
 
   function nextCard(d) {
@@ -562,6 +665,7 @@
         ${checkCard(c, pv, ds.since, ds.expect)}
         ${nextCard(d)}
       </div>
+      ${planCard(ds)}
       <section class="card col" style="gap:10px" id="rvb"><div><h2 class="h2">Real vs backtest</h2><div class="muted small">The real return (time-weighted, so adding money does not move it) against where today's mix usually was in its backtest, counted from the day the pool started</div></div>
         ${chartSvg(ds, mode)}
         <div class="row small muted" style="gap:18px;flex-wrap:wrap"><span class="row" style="gap:6px"><i style="width:16px;height:3px;background:var(--accent);display:inline-block"></i>Real</span>
@@ -569,7 +673,8 @@
           <span class="row" style="gap:6px"><i style="width:16px;border-top:2px dashed var(--ok-fg);display:inline-block"></i>Backtest middle</span></div></section>
       ${board(pv)}
       ${btCard(ds, pv, btState)}
-      <div class="grid" style="--min:min(440px,100%)">${moneyCard(pv)}<div id="etfw">${V.etfWatchCard(d.etfwatch)}</div></div>
+      <div class="grid" style="--min:min(440px,100%)">${workCard(ds)}${moneyCard(pv)}</div>
+      <div id="etfw">${V.etfWatchCard(d.etfwatch)}</div>
       <div id="pnlx"></div>
       <div class="grid" style="--min:min(440px,100%)">${monthsCard(ds)}${expectCard(ds)}</div>
       <div id="traded">${V.traded ? V.traded(d.traded) : ''}</div>
@@ -585,6 +690,7 @@
       if (k === 'add') V.fundDialog('in', load);
       else if (k === 'why') { e.preventDefault(); const t = el.querySelector('#pool-bt'); if (t) t.scrollIntoView({ behavior: 'smooth' }); }
       else if (k === 'gap') { const t = el.querySelector('#rvb'); if (t) t.scrollIntoView({ behavior: 'smooth' }); }
+      else if (k === 'plan' || k === 'work') { e.preventDefault(); const t = el.querySelector(k === 'plan' ? '#xr' : '#xr-work'); if (t) t.scrollIntoView({ behavior: 'smooth' }); }
       else if (k === 'done') U.busy(x, async () => { await U.api('/api/pool/month_done', { body: { mode } }); U.toast('Done for this month'); load(); });
       else if (k === 'keep') U.busy(x, async () => { await U.api('/api/pool/keep', { body: { mode, strategy: x.dataset.sid } }); U.toast('Kept: shows again if it falls 5 points further'); load(); });
       else if (k === 'rm') V.poolRemoveDialog(pv.members.find((m) => m.id === x.dataset.sid), mode, load);

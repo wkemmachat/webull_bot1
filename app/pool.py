@@ -664,11 +664,12 @@ def _series(sid):
 
 
 def simulate(R: pd.DataFrame, X: pd.DataFrame, avail: pd.DataFrame, groups: dict, slot: float, cap: float, minp: float,
-             C: float = 100_000.0, cost: float = 0.0011):
+             C: float = 100_000.0, cost: float = 0.0011, detail: dict | None = None):
     """The pool's rules on the members' own backtests: each member's daily return on the money it was given (its backtest
     return), money given when its trade starts (min of slot × total, free cash, group room; shared when short; skipped
     under the smallest trade), riding with its profit or loss, back to the pool when it holds nothing. Returns the daily
-    value and the share of money idle."""
+    value and the share of money idle. With `detail` (a dict) it also fills, per day: work (share of the money in trades),
+    npos (members in a trade) and navail (members with backtest history that day)."""
     days = R.index
     cols = list(R.columns)
     n = len(cols)
@@ -678,7 +679,7 @@ def simulate(R: pd.DataFrame, X: pd.DataFrame, avail: pd.DataFrame, groups: dict
     g = np.array([groups[c] for c in cols])
     held = np.zeros(n)
     total = C
-    vals, idle_ = [], []
+    vals, idle_, npos_ = [], [], []
     for i in range(len(days)):
         act = (involved[i] > 0) & av[i]
         keep = act & (held > 0)
@@ -702,9 +703,89 @@ def simulate(R: pd.DataFrame, X: pd.DataFrame, avail: pd.DataFrame, groups: dict
         pnl = alloc * rr[i]
         held = np.where(act, alloc + pnl, 0.0)
         idle_.append(1 - (alloc * involved[i]).sum() / total if total > 0 else 1)
+        if detail is not None:
+            npos_.append(int(((alloc > 0) & (involved[i] > 0)).sum()))
         total = total + pnl.sum()
         vals.append(total)
+    if detail is not None:
+        detail["work"] = pd.Series(1 - np.array(idle_), index=days)
+        detail["npos"] = pd.Series(npos_, index=days)
+        detail["navail"] = pd.Series(av.sum(axis=1), index=days)
     return pd.Series(vals, index=days), float(np.mean(idle_))
+
+
+# named market stretches for "Money at work": how much the pool's rules had in trades in bad and in good times
+PERIODS = [("bad", "Dot-com crash", "2000-03-24", "2002-10-09"), ("bad", "2008 crash", "2007-10-09", "2009-03-09"),
+           ("bad", "2018 Q4 drop", "2018-10-03", "2018-12-24"), ("bad", "2020 Covid crash", "2020-02-19", "2020-03-23"),
+           ("bad", "2022 bear market", "2022-01-03", "2022-10-12"), ("bad", "2025 tariff drop", "2025-02-19", "2025-04-08"),
+           ("good", "2013 steady rise", "2013-01-02", "2013-12-31"), ("good", "2017 steady rise", "2017-01-03", "2017-12-29"),
+           ("good", "2020–21 rebound", "2020-03-24", "2021-12-31"), ("good", "2023–24 rally", "2023-01-03", "2024-12-31")]
+WORK_SHARE = (0.8, 0.5)     # history counts from the first day this share of today's members had backtest history
+
+
+def work_history(work: pd.Series, npos: pd.Series, navail: pd.Series, n: int) -> dict | None:
+    """Money at work in the pool backtest of today's members: average, middle half, 101 percentiles (to rank today's real
+    share) and the named bad and good stretches. Counted only from the first day most of today's members existed, so
+    early years with few members do not look 'light'."""
+    if not len(work) or n <= 0:
+        return None
+    ok = None
+    for share in WORK_SHARE:
+        m = navail >= share * n
+        if m.any():
+            first = m.idxmax()
+            if (work.index >= first).sum() >= 756 or share == WORK_SHARE[-1]:
+                ok = (first, share)
+                break
+    if ok is None:
+        return None
+    w, p = work[work.index >= ok[0]], npos[npos.index >= ok[0]]
+    if len(w) < 60:
+        return None
+    rows = []
+    for kind, label, a, b in PERIODS:
+        a, b = pd.Timestamp(a), pd.Timestamp(b)
+        if a < w.index[0]:
+            continue
+        ww, pp = w[(w.index >= a) & (w.index <= b)], p[(p.index >= a) & (p.index <= b)]
+        if len(ww) >= 15:
+            rows.append({"kind": kind, "label": label, "from": str(a.date()), "to": str(b.date()),
+                         "work": round(float(ww.mean()), 4), "npos": round(float(pp.mean()), 1)})
+    return {"from": str(w.index[0].date()), "share": ok[1], "avg": round(float(w.mean()), 4), "npos": round(float(p.mean()), 1),
+            "p25": round(float(np.percentile(w, 25)), 4), "p75": round(float(np.percentile(w, 75)), 4),
+            "q": [round(float(x), 4) for x in np.percentile(w, np.arange(101))], "periods": rows,
+            "bt_now": round(float(w.iloc[-1]), 4), "bt_npos": int(p.iloc[-1])}
+
+
+def rank_work(q: list, x: float) -> float | None:
+    """The share of backtest days (%) with less money at work than x, from 101 percentiles."""
+    if not q or x is None:
+        return None
+    return round(float(np.interp(x, q, np.arange(len(q)))), 1)
+
+
+def member_health(eq: pd.Series) -> dict | None:
+    """Is a member's edge still there? Its backtest's last 12 months against its own 12-month history (month ends):
+    weak = in its worst quarter of 12-month stretches, faded = below zero and in its worst tenth."""
+    eq = eq.dropna()
+    if len(eq) < 600:
+        return None
+    m = eq.resample("ME").last().dropna()
+    r12 = (m / m.shift(12) - 1).dropna()
+    if len(r12) < 24:
+        return None
+    last = eq.index[-1]
+    base = eq[eq.index <= last - pd.Timedelta(days=365)]
+    if base.empty:
+        return None
+    cur = float(eq.iloc[-1] / base.iloc[-1] - 1)
+    pct = float((r12 < cur).mean() * 100)
+    ten = eq[eq.index >= last - pd.DateOffset(years=10)]
+    yrs = (ten.index[-1] - ten.index[0]).days / 365.25
+    cagr = float((ten.iloc[-1] / ten.iloc[0]) ** (1 / yrs) - 1) if yrs > 1 else None
+    state = "faded" if cur < 0 and pct < 10 else "weak" if pct < 25 else "ok"
+    return {"r12": round(cur, 4), "normal": round(float(np.median(r12)), 4), "pct": round(pct, 1),
+            "cagr10": round(cagr, 4) if cagr is not None else None, "state": state}
 
 
 def _stats(v: pd.Series, years=None) -> dict:
@@ -882,7 +963,21 @@ def _bt_work(key, sids, slot_pct_, cap_pct, min_pct, job):
         R, X = pd.DataFrame(R), pd.DataFrame(X)
         avail = X.notna()
         R, X = R.fillna(0.0), X.fillna(0.0)
-        v, idle_avg = simulate(R, X, avail, groups, slot_pct_ / 100, cap_pct / 100, min_pct / 100)
+        det = {}
+        v, idle_avg = simulate(R, X, avail, groups, slot_pct_ / 100, cap_pct / 100, min_pct / 100, detail=det)
+        try:
+            work = work_history(det["work"], det["npos"], det["navail"], len(sids))
+        except Exception as e:
+            log.warning("money at work history: %s", e)
+            work = None
+        health = {}
+        for sid in sids:
+            try:
+                eq = (1 + R[sid].where(avail[sid])).cumprod().dropna()
+                health[sid] = member_health(eq)
+            except Exception as e:
+                log.warning("member health %s: %s", sid, e)
+                health[sid] = None
         pct = daily_pct(v)
         # the same members with fixed money each (today's way), for comparison
         each = (1 + R.where(avail, 0.0)).cumprod().sum(axis=1)
@@ -893,6 +988,7 @@ def _bt_work(key, sids, slot_pct_, cap_pct, min_pct, job):
                "all": _stats(v), "fixed": {k: _stats(each, y) for k, y in (("10Y", 10),)} | {"all": _stats(each)},
                "curve": [[int(t.timestamp()), round(float(x), 2)] for t, x in v.resample("ME").last().items()],
                "ranges": ranges(v), "weekly": weekly(v, pct), "zone": zones(v, pct), "daily": daily(v, pct),
+               "work": work, "health": health,
                "daily_tail": [[str(t.date()), round(float(x), 4)] for t, x in v.iloc[-400:].items()],
                "note": "Each member's own backtest (Webull's fee, cash 0%), run through the pool's rules from $100,000. Members join "
                        "when their history starts; several use modelled ETF history before listing. Plan lower: the strategies were "

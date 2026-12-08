@@ -47,6 +47,7 @@
     <section class="card"><div class="row sb" style="margin-bottom:8px"><h2 class="h2">Money by group</h2><span class="muted small">Black line = group cap ${p.cap_pct}%</span></div>${groups}</section>
     <section class="card flush"><div class="row sb" style="padding:16px 20px 4px"><h2 class="h2">Members</h2><span class="muted small">P&amp;L since joined is each strategy's own profit; it goes to the whole pool.</span></div>
       <div class="tw"><table class="t"><thead><tr><th>Strategy</th><th>Group</th><th>Now</th><th class="r">In its trade</th><th class="r">Of pool</th><th class="r">Open trade P&amp;L</th><th class="r">P&amp;L since joined</th><th class="r"></th></tr></thead><tbody>${rows}</tbody></table></div></section>
+    <section class="card col" style="gap:12px" id="pool-track"><h2 class="h2">Live vs backtest</h2><div class="muted small"><span class="spin"></span> Loading…</div></section>
     <section class="card flush"><div class="row sb" style="padding:16px 20px 4px"><h2 class="h2">Not in the pool · signals only</h2><span class="muted small">They keep their signals, charts and backtests, but never buy.</span></div>
       <div class="tw"><table class="t"><thead><tr><th>Strategy</th><th>Group</th><th>Now</th><th class="r"></th></tr></thead><tbody>${out || '<tr><td colspan="4" class="muted">Every strategy is a member.</td></tr>'}</tbody></table></div></section>`;
   };
@@ -84,6 +85,49 @@
     }));
     const box = el.querySelector('#pool-exp');
     if (box && p.on) V.poolExpected(box, { mode });
+    const tb = el.querySelector('#pool-track');
+    if (tb && p.on) V.poolTrack(tb, mode);
+  };
+
+  /* Live vs backtest per member (app/pooltrack.py): execution = live against its own backtest over the same weeks (a gap
+     is fills, costs or timing); still working = its backtest's last 12 months against its own history. */
+  const pc = (x, d = 1) => (x == null ? '—' : (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(x * 100).toFixed(d) + '%');
+  const pts = (x) => (x == null ? '—' : (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(x * 100).toFixed(1) + ' pts');
+  const EXE = { inline: ['ok', 'In line'], ahead: ['info', 'Ahead'], watch: ['warn', 'Watch'], behind: ['err', 'Behind'], early: ['', 'Too early'], none: ['', 'No money yet'] };
+  const HL = { ok: ['ok', 'Yes'], weak: ['warn', 'Weak'], faded: ['err', 'Faded'] };
+  function gapBar(r) {
+    if (r.gap == null) return '<span class="muted tiny">—</span>';
+    const S = Math.max(r.band * 2, Math.abs(r.gap) * 1.15, 0.04), X = (v) => Math.max(0, Math.min(100, (v + S) / (2 * S) * 100));
+    const c = { inline: 'var(--ok-fg)', ahead: 'var(--info)', watch: 'var(--warn-fg)', behind: 'var(--err-fg)' }[r.verdict] || 'var(--muted)';
+    return `<span class="lt-bar" title="gap ${pts(r.gap)} · normal range ±${(r.band * 100).toFixed(1)} pts"><i class="lt-band" style="left:${X(-r.band)}%;width:${X(r.band) - X(-r.band)}%"></i><i class="lt-zero"></i><i class="lt-dot" style="left:${X(r.gap)}%;background:${c}"></i></span>
+      <span class="num tiny muted lt-gn">${pts(r.gap)}</span>`;
+  }
+  V.poolTrack = async function (box, mode) {
+    const me = (box._req = (box._req || 0) + 1);
+    let r;
+    try { r = await U.api('/api/pool/track?mode=' + mode); } catch (e) { if (box.isConnected) box.innerHTML = `<h2 class="h2">Live vs backtest</h2><div class="muted small">${U.esc(e.message)}</div>`; return; }
+    if (!box.isConnected || box._req !== me) return;
+    const P = r.pool || {}, to = r.to ? new Date(r.to + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : null;
+    const pv = EXE[P.verdict] || EXE.none;
+    const tile = (k, v, n, c) => `<div class="xr-tile"><div class="muted tiny">${k}</div><b class="num ${c || ''}">${v}</b><div class="muted tiny">${n}</div></div>`;
+    const rows = r.rows.map((x) => {
+      const h = x.health, hl = h ? HL[h.state] : null;
+      const wk = x.weeks ? `${x.weeks} week${x.weeks === 1 ? '' : 's'} with money` : 'no money yet';
+      return `<div class="lt-row"><a class="lt-nm" href="#/strategies/${x.id}">${U.dot(x.color || 'var(--muted)', 9)}<span><b>${U.esc(x.name)}</b><span class="muted tiny lt-wk">${wk}</span></span></a>
+        <span class="num lt-l ${U.cls(x.live)}"><span class="lt-k">Live </span>${pc(x.live)}</span><span class="num lt-b ${U.cls(x.bt)}"><span class="lt-k">Backtest </span>${pc(x.bt)}</span>
+        <span class="lt-g">${gapBar(x)}</span>
+        <span class="lt-x">${U.pill(EXE[x.verdict][0], EXE[x.verdict][1])}</span>
+        <span class="lt-hc">${hl ? U.pill(hl[0], hl[1]) : r.health_ready ? '<span class="muted tiny">—</span>' : '<span class="spin"></span>'}${h ? `<span class="muted tiny lt-hs">12 mo ${pc(h.r12, 0)} · normal ${pc(h.normal, 0)}</span>` : ''}</span></div>`;
+    }).join('');
+    box.innerHTML = `<div class="row sb" style="flex-wrap:wrap;gap:8px"><div><h2 class="h2">Live vs backtest</h2><div class="muted small">Each member against its own backtest over the same weeks${to ? ' · to the weekly report of ' + to : ''}</div></div>${P.weeks ? U.pill(pv[0], 'Pool ' + pv[1].toLowerCase()) : ''}</div>
+      ${P.weeks ? `<div class="xr-tiles">${tile('Pool live', pc(P.live), `${P.weeks} week${P.weeks === 1 ? '' : 's'} since ${new Date(P.from + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}`, U.cls(P.live))}
+        ${tile('Backtest, same weeks', pc(P.bt), 'same rules, same days', U.cls(P.bt))}${tile('Gap', pts(P.gap), `normal range ±${(P.band * 100).toFixed(1)} pts`, P.gap >= 0 ? 'up' : 'dn')}</div>` : '<div class="muted small">The first weekly report (Saturday 09:00) starts this table.</div>'}
+      <div class="lt-tab"><div class="lt-row lt-head"><span>Member</span><span class="lt-l">Live</span><span class="lt-b">Backtest</span><span class="lt-g">Gap in its normal range</span><span class="lt-x">Execution</span><span class="lt-hc">Still working?</span></div>${rows || '<div class="muted small" style="padding:8px 0">No members.</div>'}</div>
+      <div class="col tiny muted" style="gap:4px;border-top:1px solid var(--line2);padding-top:8px">
+        <div><b style="color:var(--text)">Execution</b> · live against the backtest over the same weeks. A gap here is fills, costs or timing, not the market. Too early under ${r.early_weeks} weeks; Watch = outside its normal range; Behind = still outside after ${r.behind_weeks} weeks.</div>
+        <div><b style="color:var(--text)">Still working?</b> · the backtest's last 12 months against its own history. Weak = in its worst quarter of 12-month stretches; Faded = below zero and in its worst tenth.</div>
+        <div>Normal range: 90% of the spread of weekly gaps across all members (${r.gaps_n} member-weeks so far), wider with more weeks.</div></div>`;
+    if (!r.health_ready) setTimeout(() => { if (box.isConnected && box._req === me) V.poolTrack(box, mode); }, 5000);
   };
 
   V.poolMembersDialog = async function (p, mode, onDone) {

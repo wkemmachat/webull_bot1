@@ -16,6 +16,7 @@ from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo
 
 from . import db, execution, ledger, notify, perf, pool
+from . import marketdata as md
 from . import strategies as S
 
 log = logging.getLogger("dashpool")
@@ -25,17 +26,17 @@ TOO_EARLY_DAYS = 20               # trading days of the pool's own record before
 
 def _month_rows(days, idx, pool_day):
     """Real return per calendar month from the time-weighted index (the last month runs to today)."""
-    out, prev_end, cur, start_v = [], 1.0, None, 1.0
+    out, prev_end, cur, start_v, n, d0, d1 = [], 1.0, None, 1.0, 0, None, None
     for d, x in zip(days[1:], idx[1:]):
         k = (d.year, d.month)
         if cur is None:
-            cur, start_v = k, prev_end
+            cur, start_v, d0 = k, prev_end, d
         if k != cur:
-            out.append({"y": cur[0], "m": cur[1], "ret": prev_end / start_v - 1})
-            cur, start_v = k, prev_end
-        prev_end = x
+            out.append({"y": cur[0], "m": cur[1], "ret": prev_end / start_v - 1, "n": n, "d0": str(d0), "d1": str(d1)})
+            cur, start_v, n, d0 = k, prev_end, 0, d
+        prev_end, n, d1 = x, n + 1, d
     if cur is not None:
-        out.append({"y": cur[0], "m": cur[1], "ret": prev_end / start_v - 1, "partial": True})
+        out.append({"y": cur[0], "m": cur[1], "ret": prev_end / start_v - 1, "partial": True, "n": n, "d0": str(d0), "d1": str(d1)})
     for r in out:
         r["before_pool"] = pool_day is not None and (r["y"], r["m"]) < (pool_day.year, pool_day.month)
         r["mixed"] = pool_day is not None and (r["y"], r["m"]) == (pool_day.year, pool_day.month) and pool_day.day > 1
@@ -150,6 +151,126 @@ def expect(mode: str, total: float) -> dict:
     return e
 
 
+FULL_MONTH_DAYS = 18      # trading days for a month to count as a full month (judged against the normal one-month range)
+SHORT_DAYS = 5            # fewer trading days: too short to say anything
+EARLY_MONTHS = 3          # the year's verdict counts from 3 months in
+
+
+def _g(r: float, months: float) -> float:
+    """A yearly rate over `months` months."""
+    return (1 + r) ** (months / 12) - 1
+
+
+def _scaled(bands: list, mid: float, k: int):
+    """The backtest's normal range over k months (10th–90th percentile), moved onto the plan: the backtest's ups and downs
+    around its middle, around the plan's middle instead (the backtest's own middle is far above any realistic plan)."""
+    b = next((x for x in bands or [] if x[0] == k), None)
+    if not b:
+        return None
+    m = _g(mid, k)
+    p10, p50, p90 = (v / 100 for v in b[1:])
+    return [(1 + m) * (1 + p10) / (1 + p50) - 1, (1 + m) * (1 + p90) / (1 + p50) - 1]
+
+
+def _add_years(d: date, n: int) -> date:
+    try:
+        return d.replace(year=d.year + n)
+    except ValueError:            # 29 Feb
+        return d.replace(year=d.year + n, day=28)
+
+
+def plan(e: dict, days: list, idx: list, months: list, total: float, ranges: dict | None, today: date | None = None) -> dict | None:
+    """Expected vs real: the plan (+lo% to +hi% a year) per month and per year in % and $ on today's money, the real result
+    of each month and of the current year of the Live record against it, the normal range (the backtest's ups and downs moved
+    onto the plan) and what the rest of the year needs to reach the plan."""
+    if len(idx) < 2:
+        return None
+    lo, hi = e["lo"] / 100, e["hi"] / 100
+    mid = ((1 + lo) * (1 + hi)) ** 0.5 - 1
+    bands = (ranges or {}).get("bands") or []
+    start = days[0]
+    today = today or days[-1]
+    yr = 0
+    while _add_years(start, yr + 1) <= today:
+        yr += 1
+    ys, ye = _add_years(start, yr), _add_years(start, yr + 1)
+    base = 1.0
+    for d, x in zip(days, idx):
+        if d <= ys:
+            base = x
+    real = idx[-1] / base - 1
+    mo = max((today - ys).days, 0) / 365.25 * 12
+    exp_now = [_g(lo, mo), _g(hi, mo)]
+    k = int(round(mo))
+    rng = _scaled(bands, mid, k) if k >= 1 else None
+    if mo < EARLY_MONTHS:
+        verdict = "early"
+    elif rng and real < rng[0]:
+        verdict = "below_range"
+    elif real < exp_now[0]:
+        verdict = "below"
+    elif real > exp_now[1]:
+        verdict = "ahead"
+    else:
+        verdict = "on"
+    where = "below" if real < exp_now[0] else "ahead" if real > exp_now[1] else "on"
+    one = _scaled(bands, mid, 1)
+    rows = []
+    for r in months:
+        y, m = r["y"], r["m"]
+        if date(y, m, 28) < start.replace(day=1):
+            continue
+        n = r.get("n") or 0
+        first = (y, m) == (start.year, start.month) and start.day > 3
+        full = not r.get("partial") and not first and n >= FULL_MONTH_DAYS
+        f = 1.0 if full else min(n / 21, 1.0)
+        ex = [_g(lo, f), _g(hi, f)]
+        v = r["ret"]
+        if n < SHORT_DAYS and not full:
+            res = "short"
+        elif full and one and v < one[0]:
+            res = "below_range"
+        elif full and one and v > one[1]:
+            res = "above_range"
+        else:
+            res = "below" if v < ex[0] else "ahead" if v > ex[1] else "on"
+        rows.append({"y": y, "m": m, "ret": v, "n": n, "full": full, "partial": bool(r.get("partial")), "first": first,
+                     "d0": r.get("d0"), "d1": r.get("d1"), "exp": ex, "range": one if full else None, "result": res})
+    curve = [[(d - ys).days, round((x / base - 1) * 100, 2)] for d, x in zip(days, idx) if d >= ys]
+    if not curve or curve[0][0] > 0:
+        curve.insert(0, [0, 0.0])
+    path = [[j, round(_g(lo, j) * 100, 2), round(_g(hi, j) * 100, 2)] for j in range(13)]
+    band = [[0, 0.0, 0.0]] + [[j, round(x[0] * 100, 2), round(x[1] * 100, 2)] for j in range(1, 13) if (x := _scaled(bands, mid, j))]
+    ml, mh = _g(lo, 1), _g(hi, 1)
+    return {"lo": e["lo"], "hi": e["hi"], "fall": e["fall"], "fall_usd": e.get("fall_usd"), "review": e.get("review"), "doc": e.get("doc"),
+            "track": e.get("track"), "total": round(total, 2), "month": [ml, mh], "month_usd": [round(total * ml), round(total * mh)],
+            "year_usd": [round(total * lo), round(total * hi)], "start": str(start), "year_no": yr + 1, "year_start": str(ys),
+            "year_end": str(ye), "year_days": (ye - ys).days, "months_in": round(mo, 2), "real": real, "exp_now": exp_now,
+            "range_now": rng, "range_year": _scaled(bands, mid, 12), "need": [(1 + lo) / (1 + real) - 1, (1 + hi) / (1 + real) - 1],
+            "verdict": verdict, "where": where, "months": rows, "curve": curve, "path": path, "band": band if len(band) > 1 else None}
+
+
+def work(pv: dict, bt: dict) -> dict:
+    """Money at work today against the pool backtest of today's members: the split (bets on a rise / bets on a fall /
+    cash), how many members are in a trade and where today's share ranks among the backtest's days."""
+    T = pv["total"] or 0
+    inv = float((pv.get("inverse") or {}).get("value") or 0)
+    in_t = float(pv["in_trades"] or 0)
+    holding = [m for m in pv["members"] if (m.get("value") or 0) > 0.5]
+    share = in_t / T if T > 0 else None
+    h = (bt or {}).get("work") if (bt or {}).get("ready") else None
+    out = {"share": share, "in_trades": round(in_t, 2), "total": round(T, 2), "rise": round(max(in_t - inv, 0), 2), "fall": round(inv, 2),
+           "cash": round(max(T - in_t, 0), 2), "holding": len(holding), "members": len(pv["members"]),
+           "out": sum(1 for m in pv["members"] if (m.get("value") or 0) <= 0.5), "hist": None}
+    if h:
+        rank = pool.rank_work(h["q"], share) if share is not None else None
+        level = None
+        if rank is not None:
+            level = "light" if rank < 25 else "heavy" if rank > 75 else "normal"
+        out["hist"] = {k: h[k] for k in ("from", "avg", "npos", "p25", "p75", "periods", "bt_now", "bt_npos")} | {"rank": rank, "level": level}
+    return out
+
+
 def build(mode: str, d: dict) -> dict:
     """The extra Dashboard data when the pool is on. d is views.dashboard()'s result (value, account, health, …)."""
     c = pool.cfg(mode)
@@ -182,6 +303,17 @@ def build(mode: str, d: dict) -> dict:
     check["bt"] = {k: bt.get(k) for k in ("ready", "done", "of", "error", "ranges", "all", "periods", "fixed", "idle", "slot_pct")}
     out["check"] = check
     out["expect"] = expect(mode, pv["total"])
+    try:
+        out["plan"] = plan(out["expect"], days, idx, out.get("months") or [], pv["total"], bt.get("ranges") if bt.get("ready") else None,
+                           today=md.now_utc().astimezone(NY).date())
+    except Exception as e:
+        log.warning("expected vs real: %s", e)
+        out["plan"] = None
+    try:
+        out["work"] = work(pv, bt)
+    except Exception as e:
+        log.warning("money at work: %s", e)
+        out["work"] = None
     out["btchart"] = {k: bt.get(k) for k in ("ready", "weekly", "zone", "all", "periods")} if bt.get("ready") and not bt.get("error") else None
     try:
         from . import poolalert

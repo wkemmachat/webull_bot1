@@ -83,6 +83,22 @@ The Dashboard card **Pool backtest · today's members** runs the pool rules on t
 Adding or removing a member (Money → Choose members, or *Take it out* on a warning) changes the backtest: it is worked out
 again for the new members (a minute; then kept for the day), and the chart, the table and the alerts follow.
 
+## Live vs backtest (Money page)
+
+Below the members, **Live vs backtest** answers two separate questions per member:
+
+- **Execution**: the member's real return against its own backtest over the same weeks, from the Saturday weekly reports
+  (each week counts only with at least $50 in the member; the backtest starts the day the money did, with the rules running
+  that week). A gap here is fills, costs or timing, not the market. The normal range of the gap is 90% of the spread of
+  weekly gaps across all members, growing with the square root of the weeks. *Too early* under 4 weeks with money; *Watch*
+  outside the range; *Behind* still outside after 13 weeks (3 months).
+- **Still working?**: the member's backtest over the last 12 months against its own 12-month history (month ends). *Weak*
+  = in its worst quarter of 12-month stretches; *Faded* = below zero and in its worst tenth. This shows a fading edge before
+  the live record is long enough to.
+
+The pool row on top compounds the same reports weighted by the money in each member. Six weeks of live trading cannot prove
+a strategy is broken: judge on *Behind* after 3 months, *Faded* and the review date.
+
 ## Alerts
 
 Pool settings → **Alerts** (each with its LINE switch; the same switches as the LINE alerts page):

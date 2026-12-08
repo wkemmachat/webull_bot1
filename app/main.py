@@ -495,6 +495,13 @@ def pool_get(mode: str = "paper", u=Depends(user)):
     return pool.view(mode_of(mode))
 
 
+@app.get("/api/pool/track")
+async def pool_track(mode: str = "paper", u=Depends(user)):
+    """Live vs backtest per member (same days) and whether each member's edge is still there (Money page)."""
+    from . import pooltrack
+    return await asyncio.to_thread(pooltrack.view, mode_of(mode))
+
+
 @app.post("/api/pool/{action}")
 async def pool_action(action: str, request: Request, u=Depends(user)):
     b = await body(request)

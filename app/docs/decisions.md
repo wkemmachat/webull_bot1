@@ -1,6 +1,18 @@
 <!--{"title": "Design decisions", "group": "Help"}-->
 # Design decisions (October 2026)
 
+- **Expected vs real, money at work, live vs backtest per member** (8 Dec 2026, your request): three cards. The Dashboard's
+  *Expected vs real* shows the plan (+15% to +30% a year) per month and year in % and $, each month's real result against
+  it and against a normal range (the pool backtest's 10th–90th percentile ups and downs moved onto the plan's middle,
+  since the backtest's own middle, about +38% a year, is no plan), the current year on a chart and what the rest of the
+  year needs. *Money at work* ranks today's share in trades among the pool backtest's days (from the first day 80% of
+  today's members had history, so years with few members do not look light) and shows the share and members holding in
+  named bad and good stretches, in dollars at today's pool; it reads the trend so far, not the future. The Money page's
+  *Live vs backtest* separates execution (live against the same weeks' backtest, from the weekly reports, with a normal
+  range from the spread of weekly gaps) from edge (each member's last 12 months of backtest against its own history).
+  Nothing about trading changed. Research basis: QuantConnect runs an out-of-sample backtest beside every live algorithm
+  and compares the two curves; decay trackers fix the normal band before judging; a month of data cannot prove an edge
+  is gone (so: too early under 4 weeks, behind only after 3 months).
 - **The Webull login's real end date, once a day** (8 Dec 2026): the end date on screen only changed when the bot reconnected
   (a restart): it stayed at 20 Dec after Monday's trades, so without a deploy the 5-day reminder would have come for a
   login that was fine. Now, once a day outside US market hours, the bot asks Webull (read-only Check Token: no new login,
