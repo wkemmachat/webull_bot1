@@ -72,9 +72,10 @@
       <div class="muted tiny"><a href="#xr" data-pa="plan">Expected vs real →</a></div>`;
   }
 
-  function planChart(p) {
-    const narrow = window.matchMedia && window.matchMedia('(max-width: 600px)').matches;   // phone: fewer units, so the text stays readable
-    const W = narrow ? 360 : 640, H = narrow ? 230 : 210, L = 40, R = 38, T = 12, B = 26, Y = p.year_days || 365;
+  function planChart(p, cw) {
+    // drawn at about the card's real width (sidebar and padding taken off), so 11px labels show as 11px and not scaled up
+    const vw = window.innerWidth || 1200, narrow = (cw || vw) <= 560;
+    const W = Math.round(Math.max(320, Math.min(1500, cw || 640))), H = narrow ? 210 : 190, L = 40, R = 38, T = 10, B = 24, Y = p.year_days || 365;
     const pts = p.curve || [], band = p.band || [], path = p.path || [];
     // the scale follows the plan and the real line; the normal range is cut at the edges (its top can be +100% or more)
     const core = [0, ...pts.map((x) => x[1]), ...path.map((x) => x[2])];
@@ -129,7 +130,7 @@
         ${tile('Expected a year', `+${p.lo}–${p.hi}%`, `${k$(p.year_usd[0])} to ${k$(p.year_usd[1])}`)}
         ${tile('Expected by now', rg(p.exp_now[0], p.exp_now[1]), `${wk} week${wk === 1 ? '' : 's'} into year ${p.year_no}`)}
         ${tile('Real by now', pc(p.real), `since ${dShort(p.year_start)}`, p.real < p.exp_now[0] ? 'dn' : 'up')}</div>
-      ${planChart(p)}
+      <div id="xr-chart">${planChart(p)}</div>
       <div class="row small muted" style="gap:16px;flex-wrap:wrap"><span class="row" style="gap:6px"><i class="xr-lg" style="background:var(--text);height:3px"></i>Real</span>
         <span class="row" style="gap:6px"><i class="xr-lg" style="background:color-mix(in srgb,var(--ok-fg) 45%,transparent)"></i>Plan +${p.lo}% to +${p.hi}% a year</span>
         ${p.band ? `<span class="row" style="gap:6px"><i class="xr-lg" style="background:color-mix(in srgb,var(--muted) 30%,transparent)"></i>Normal ups and downs (9 in 10 stretches)</span>` : ''}</div>
@@ -686,6 +687,8 @@
     if (oldPnl && oldPnl.firstChild) { el.querySelector('#pnlx').replaceWith(oldPnl); V.renderPnl(oldPnl); } else V.renderPnl(el.querySelector('#pnlx'));
     el.querySelector('#add').onclick = () => V.fundDialog('in', load);
     btBind(el, ds, pv, mode, btState);
+    const xc = el.querySelector('#xr-chart');                     // redraw at the card's real width: labels at their real size
+    if (xc && ds.plan && xc.clientWidth) xc.innerHTML = planChart(ds.plan, xc.clientWidth);
     U.on(el, '[data-pa]', 'click', (e, x) => {
       const k = x.dataset.pa;
       if (k === 'add') V.fundDialog('in', load);

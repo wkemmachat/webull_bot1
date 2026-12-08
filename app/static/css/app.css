@@ -646,9 +646,9 @@ tr.dipz1, tr.dipz2 { box-shadow: none; }
 /* Dashboard: Expected vs real, Money at work; Money page: Live vs backtest (8 Dec 2026) */
 .xr-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
 .xr-tile { background: var(--panel2); border-radius: 8px; padding: 10px 12px; min-width: 0; }
-.xr-tile b { display: block; font-size: 18px; font-weight: 650; line-height: 1.35; white-space: nowrap; }
+.xr-tile b { display: block; font-size: 15px; font-weight: 650; line-height: 1.35; white-space: nowrap; }
 .xr-tile b.dn { color: var(--dn); } .xr-tile b.up { color: var(--up); }
-.xr-chart { width: 100%; height: auto; display: block; }
+.xr-chart { width: 100%; height: auto; max-height: 230px; display: block; }
 .xr-ax { font-size: 11px; fill: var(--muted); } .xr-now { fill: var(--text); font-weight: 600; }
 .xr-lg { display: inline-block; width: 16px; height: 10px; border-radius: 2px; }
 .xr-row { display: grid; grid-template-columns: minmax(0, 1.4fr) 80px minmax(0, 1fr) minmax(0, 1.1fr) 120px; gap: 10px; align-items: center;
@@ -695,6 +695,6 @@ tr.dipz1, tr.dipz2 { box-shadow: none; }
   .xr-row .xr-e { grid-area: e; text-align: left; font-size: 12px; color: var(--muted); }
   .xr-row .xr-n { grid-area: n; text-align: left; font-size: 12px; color: var(--muted); }
   .xr-h { display: none; } .xr-k { display: inline; }
-  .xr-tile b { font-size: 16px; }
+  .xr-tile b { font-size: 14.5px; }
   .wk-row { grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 0.7fr)); font-size: 12px; }
 }
