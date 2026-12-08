@@ -706,12 +706,14 @@
       if (xc && ds.plan && basisOf(ds.plan) && xc.clientWidth) xc.innerHTML = planChart(ds.plan, xc.clientWidth);
     };
     xrDraw();
-    U.on(el, '[data-xb]', 'click', (e, x) => {
-      try { localStorage.setItem('xr_basis', x.dataset.xb); } catch (err) { /* not kept: this page only */ }
-      const box = el.querySelector('#xr');
+    const xrBind = () => U.on(el.querySelector('#xr') || el, '[data-xb]', 'click', (e, x) => {   // U.on binds the buttons there now:
+      try { localStorage.setItem('xr_basis', x.dataset.xb); } catch (err) { /* not kept: this page only */ }   // bind again after
+      const box = el.querySelector('#xr');                                                                       // each redraw
       if (box) box.outerHTML = planCard(ds);
       xrDraw();
+      xrBind();
     });
+    xrBind();
     U.on(el, '[data-pa]', 'click', (e, x) => {
       const k = x.dataset.pa;
       if (k === 'add') V.fundDialog('in', load);
