@@ -83,7 +83,7 @@ Webull every day, so its end date keeps moving forward and it stays valid on its
 28 Oct 2026 and was still valid on 6 Dec 2026, with an end date about 14 days ahead. You only renew when something stopped
 the calls for that long (the server off, new keys) or Webull ended it on its side: **Webull page → Reconnect**, then enter
 the SMS code in the Webull app (Menu → Messages → OpenAPI Notifications) within 5 minutes. The reminders below only come
-when the end date gets close, which means the bot has not reached Webull for about 10 days or more. The bot reminds you:
+when the end date gets close, which means the bot has not reached Webull for about 10 days or more. Once a day, outside US market hours, the bot asks Webull for the login's real end date (a read-only check: it never starts a new login or sends an SMS), so the date on the Webull page and the reminders follow Webull; if Webull no longer accepts the login, LINE tells you at once. The bot reminds you:
 
 - **LINE** when 5, 3 and 1 day(s) are left, and once more if it has ended (the last two are sent even in quiet hours);
 - **Home**: an amber banner from 5 days before the end, red on the last day or once it has ended, with a **Renew now** button;

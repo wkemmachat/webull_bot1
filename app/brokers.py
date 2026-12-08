@@ -13,6 +13,7 @@ expires, status) says when it ends; the Webull page and the Health check show th
 from __future__ import annotations
 
 import logging
+import os
 import threading
 import time
 from pathlib import Path
@@ -330,6 +331,45 @@ class WebullBroker:
         st["approved_at"] = int(time.time())
         db.set_state(conn_key(self.env), st)
         return self.status()
+
+    def refresh_token_end(self) -> dict:
+        """Ask Webull for the saved login's real status and end date, and write the new end date into the token file.
+
+        Webull moves a login's end date forward while it is used, but the SDK only writes the date when the bot reconnects
+        (a restart), so the shown date went stale (6-8 Dec 2026). This uses Webull's read-only Check Token call: it never
+        creates a new login and never sends an SMS. The token itself is never logged or changed; only the end date and
+        status lines are rewritten, and only when Webull says the same token is NORMAL. Returns {status, expires, changed}."""
+        tok = self.tok_dir / "token.txt"
+        try:
+            lines = tok.read_text().splitlines()
+        except OSError as e:
+            raise BrokerError("No saved Webull login") from e
+        token = lines[0].strip() if lines else ""
+        if not token:
+            raise BrokerError("No saved Webull login")
+        old_exp, _ = self.token_info()
+        trade, _ = self._clients()
+        from webull.core.http.initializer.token.token_operation import TokenOperation
+        resp = TokenOperation(trade.account.client).check_token(token)
+        if getattr(resp, "status_code", 0) != 200:
+            raise BrokerError(f"Webull Check Token answered {getattr(resp, 'status_code', '?')}")
+        js = resp.json() or {}
+        status, exp = str(js.get("status") or ""), js.get("expires")
+        if js.get("token") and js.get("token") != token:
+            raise BrokerError("Webull answered for a different login; nothing changed")
+        if status != "NORMAL" or not str(exp or "").isdigit():
+            return {"status": status or "unknown", "expires": None, "changed": False}
+        exp = int(exp)
+        new = exp // 1000 if exp > 10 ** 11 else exp
+        if new != old_exp:
+            tmp = tok.with_name("token.txt.tmp")
+            tmp.write_text("\n".join([token, str(exp), status]) + "\n")
+            try:
+                os.chmod(tmp, os.stat(tok).st_mode & 0o777)
+            except OSError:
+                pass
+            os.replace(tmp, tok)                     # atomic: the SDK never reads a half-written file
+        return {"status": status, "expires": new, "changed": new != old_exp}
 
     def disconnect(self):
         with _wb_lock:

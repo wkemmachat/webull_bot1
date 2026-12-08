@@ -229,6 +229,7 @@ def daily_jobs(now):
     if _once("tokenwatch", local.strftime("%Y-%m-%d %H:") + str(local.minute // 30)):
         from . import tokenwatch
         try:
+            tokenwatch.refresh()          # once a day: the real end date from Webull, so the reminders follow it
             tokenwatch.check()
         except Exception as e:
             log.warning("token reminders: %s", e)

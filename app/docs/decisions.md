@@ -1,6 +1,11 @@
 <!--{"title": "Design decisions", "group": "Help"}-->
 # Design decisions (October 2026)
 
+- **The Webull login's real end date, once a day** (8 Dec 2026): the end date on screen only changed when the bot reconnected
+  (a restart): it stayed at 20 Dec after Monday's trades, so without a deploy the 5-day reminder would have come for a
+  login that was fine. Now, once a day outside US market hours, the bot asks Webull (read-only Check Token: no new login,
+  no SMS) and writes only the new end date into the saved login file, and only when Webull answers NORMAL for the same
+  login; a failed check tries again two hours later. A login Webull no longer accepts sends one urgent LINE at once.
 - **Webull login does not need renewing every 15 days** (6 Dec 2026): Webull's rule is "invalid after 15 days in a row
   without an API call", and the bot calls daily. Live was last connected by hand on 28 Oct and was still valid on 6 Dec,
   its end date moving forward each day. The reminders stay as they are (they only fire if the calls stop); the wording

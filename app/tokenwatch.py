@@ -2,19 +2,28 @@
 calls Webull daily, so the end date keeps moving forward and the steps below only fire when the calls have stopped (or
 Webull ended the token). Renewing is by hand (Webull page → Reconnect, then the SMS code in the Webull app within 5 minutes).
 
+Once a day, outside US market hours, refresh() asks Webull for each login's real end date (read-only Check Token; see
+brokers.WebullBroker.refresh_token_end), so the date shown and the reminders follow Webull and not the last restart. A
+login Webull no longer accepts is reported at once (LINE + Logs), not when the old date runs out.
+
 LINE: one message when 5, 3 and 1 day(s) are left, and one when it has ended. If the bot was off past a step, only the
 nearest step is sent (no burst of old reminders). A renewed token (new end date) starts the steps again.
 Home: logins() feeds a banner from 5 days before the end.
 """
 from __future__ import annotations
 
+import logging
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 
 from . import brokers, db, notify
 from .config import DISPLAY_TZ
 
+log = logging.getLogger(__name__)
+
 STEPS = (5, 3, 1)
+REFRESH_EVERY = 20 * 3600      # once a day
+RETRY_AFTER = 2 * 3600         # a failed check tries again two hours later
 WARN_DAYS = 5
 
 
@@ -77,3 +86,42 @@ def check(now=None) -> list:
             sent.append((x["mode"], due))
         db.set_state(key, st)
     return sent
+
+
+def refresh(now=None) -> list:
+    """Once a day, outside US market hours: the real end date of each connected Webull login. Returns [(mode, result)]."""
+    from . import markethours as mh
+    now = now or time.time()
+    if mh.is_open(datetime.fromtimestamp(now, timezone.utc)):
+        return []
+    out = []
+    for mode in brokers.enabled_modes():
+        if mode == "paper":
+            continue
+        try:
+            b = brokers.get(mode)
+            st = b.status()
+        except Exception:
+            continue
+        if not hasattr(b, "refresh_token_end") or not st.get("connected") or not st.get("token_saved"):
+            continue
+        key = f"token_check:{mode}"
+        last = db.get_state(key) or {}
+        if now - (last.get("at") or 0) < REFRESH_EVERY:
+            continue
+        try:
+            r = b.refresh_token_end()
+        except Exception as e:
+            log.warning("webull login check %s: %s", mode, e)
+            db.set_state(key, {**last, "at": now - REFRESH_EVERY + RETRY_AFTER, "error": str(e)[:200]})
+            continue
+        db.set_state(key, {"at": now, "status": r["status"], "expires": r["expires"]})
+        label = brokers.MODE_LABEL.get(mode, mode)
+        if r["status"] != "NORMAL" and last.get("status") != r["status"]:
+            txt = (f"Webull {label} login is no longer accepted by Webull (status {r['status']}). The bot cannot send orders "
+                   "until you reconnect: Webull page → Reconnect, then enter the SMS code in the Webull app (Menu → Messages → "
+                   "OpenAPI Notifications) within 5 minutes.")
+            notify.send("broker", txt, critical=True)
+            db.add_event("error", "webull", f"Webull {label} login no longer valid", txt, mode=mode)
+        out.append((mode, r))
+    return out
