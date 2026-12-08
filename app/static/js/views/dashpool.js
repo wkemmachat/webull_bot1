@@ -76,10 +76,11 @@
     const narrow = window.matchMedia && window.matchMedia('(max-width: 600px)').matches;   // phone: fewer units, so the text stays readable
     const W = narrow ? 360 : 640, H = narrow ? 230 : 210, L = 40, R = 38, T = 12, B = 26, Y = p.year_days || 365;
     const pts = p.curve || [], band = p.band || [], path = p.path || [];
-    const vals = [0, ...pts.map((x) => x[1]), ...path.map((x) => x[2]), ...band.map((x) => x[1]), ...band.map((x) => x[2])];
-    let lo = Math.min(-10, ...vals), hi = Math.max(20, ...vals);
+    // the scale follows the plan and the real line; the normal range is cut at the edges (its top can be +100% or more)
+    const core = [0, ...pts.map((x) => x[1]), ...path.map((x) => x[2])];
+    let lo = Math.min(-20, ...core, ...band.map((x) => Math.max(x[1], -45))), hi = Math.max(...core) + 20;
     lo = Math.floor(lo / 10) * 10; hi = Math.ceil(hi / 10) * 10;
-    const X = (d) => L + (W - L - R) * Math.min(Math.max(d / Y, 0), 1), Yp = (v) => T + (H - T - B) * (hi - v) / (hi - lo);
+    const X = (d) => L + (W - L - R) * Math.min(Math.max(d / Y, 0), 1), Yp = (v) => T + (H - T - B) * (hi - Math.min(Math.max(v, lo), hi)) / (hi - lo);
     const mD = (k) => k * Y / 12;
     const ticks = []; for (let v = lo; v <= hi; v += (hi - lo > 60 ? 20 : 10)) ticks.push(v);
     const grid = ticks.map((v) => `<line x1="${L}" x2="${W - R}" y1="${Yp(v)}" y2="${Yp(v)}" stroke="var(--line${v === 0 ? '' : '2'})" stroke-width="${v === 0 ? 1.2 : 1}"/><text x="${L - 6}" y="${Yp(v) + 4}" text-anchor="end" class="xr-ax">${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)}%</text>`).join('');

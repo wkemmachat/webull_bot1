@@ -93,7 +93,7 @@
      is fills, costs or timing); still working = its backtest's last 12 months against its own history. */
   const pc = (x, d = 1) => (x == null ? '—' : (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(x * 100).toFixed(d) + '%');
   const pts = (x) => (x == null ? '—' : (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(x * 100).toFixed(1) + ' pts');
-  const EXE = { inline: ['ok', 'In line'], ahead: ['info', 'Ahead'], watch: ['warn', 'Watch'], behind: ['err', 'Behind'], early: ['', 'Too early'], none: ['', 'No money yet'] };
+  const EXE = { inline: ['ok', 'In line'], ahead: ['info', 'Ahead'], watch: ['warn', 'Watch'], behind: ['err', 'Behind'], early: ['', 'Too early'], none: ['', 'No week yet'] };
   const HL = { ok: ['ok', 'Yes'], weak: ['warn', 'Weak'], faded: ['err', 'Faded'] };
   function gapBar(r) {
     if (r.gap == null) return '<span class="muted tiny">—</span>';
@@ -112,7 +112,7 @@
     const tile = (k, v, n, c) => `<div class="xr-tile"><div class="muted tiny">${k}</div><b class="num ${c || ''}">${v}</b><div class="muted tiny">${n}</div></div>`;
     const rows = r.rows.map((x) => {
       const h = x.health, hl = h ? HL[h.state] : null;
-      const wk = x.weeks ? `${x.weeks} week${x.weeks === 1 ? '' : 's'} with money` : 'no money yet';
+      const wk = x.weeks ? `${x.weeks} week${x.weeks === 1 ? '' : 's'} with money` : 'no weekly report with money yet';
       return `<div class="lt-row"><a class="lt-nm" href="#/strategies/${x.id}">${U.dot(x.color || 'var(--muted)', 9)}<span><b>${U.esc(x.name)}</b><span class="muted tiny lt-wk">${wk}</span></span></a>
         <span class="num lt-l ${U.cls(x.live)}"><span class="lt-k">Live </span>${pc(x.live)}</span><span class="num lt-b ${U.cls(x.bt)}"><span class="lt-k">Backtest </span>${pc(x.bt)}</span>
         <span class="lt-g">${gapBar(x)}</span>
