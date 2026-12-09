@@ -41,7 +41,15 @@ and the change is logged. The card also shows the possible paths with that top-u
 a flat, +10%, −10% or −10%-then−5% month (a bad month is spread over the months left, never one lump, and it never asks you
 to take money out), other ways to an 80% chance (a year or two later, 75% or 50% of the target) and **Your top-ups**: each
 month's suggestion against what you gave the bot that month (Money page: Webull → bot, less bot → Webull; moves inside the
-bot do not count), the difference, the value and the chance after.
+bot do not count), the difference, the value, which number it was based on and the chance after.
+
+The Goal card also checks the strategies: live against its own backtest over the same weeks (weekly reports, today's
+members only), from 13 weeks on. Only a shortfall counts, and only part of it: believed = shortfall × weeks ÷ (weeks + 26),
+half at 6 months, because a short record is mostly luck. **Watch** (live below the normal range now, or a member holding
+money is Faded or Behind): the backtest number stays and the cautious one (the same paths with returns lowered by the
+believed shortfall) is shown beside it with the chance if you stay. **Behind** (below the normal range 13 weekly reports
+in a row): the card switches to the cautious number by itself and shows before → after; it switches back when the check
+clears. Both switches are logged and the LINE line says which number it is.
 
 Below: **Real vs backtest** (the real return since the start against the backtest's usual range, drawn from the day the pool
 started), **Members now** (in a trade · buys at the next open · waiting for money · money coming back; members with no signal

@@ -145,3 +145,80 @@ def test_preview_matches_the_card_and_saves_nothing(clean, monkeypatch):
     assert goal.preview(MODE, alt["target"], alt["by"])["suggest"] == alt["suggest"]
     with pytest.raises(ValueError):
         goal.preview(MODE, 5, "2031-12")
+
+
+def _reports(n, real, bt, ids=("a", "b"), value=4000.0, other=None):
+    """n weekly reports, newest first, every member with the same weekly real and backtest return."""
+    out = []
+    for i in range(n):
+        ss = [{"id": s, "name": s.upper(), "value": value, "real": real, "backtest": bt} for s in ids]
+        if other:
+            ss.append({"id": other, "name": other, "value": value, "real": -0.2, "backtest": 0.0})   # not a member now
+        out.append({"from": f"w{i}", "to": f"w{i}", "strategies": ss})
+    return out[::-1]
+
+
+def test_strategy_check_states_and_how_much_is_believed():
+    m = ["a", "b"]
+    early = goal.strategy_check(MODE, m, {}, reports=_reports(8, -0.01, 0.0))
+    assert early["state"] == "early" and early["weeks"] == 8 and early["believed"] == 0
+    ok = goal.strategy_check(MODE, m, {}, reports=_reports(20, 0.004, 0.003, other="gone"))   # a removed member's losses don't count
+    assert ok["state"] == "ok" and ok["believed"] == 0 and ok["weeks"] == 20
+    beh = goal.strategy_check(MODE, m, {}, reports=_reports(30, 0.0, 0.005))
+    short = (1.005 ** 30) ** (52 / 30) - 1
+    assert beh["state"] == "behind" and beh["streak"] >= 13 and beh["short"] == pytest.approx(short)
+    assert beh["trust"] == pytest.approx(30 / 56) and beh["believed"] == pytest.approx(short * 30 / 56)
+    mix = _reports(20, 0.004, 0.003)              # on track ...
+    for r in mix[:2]:                             # ... but the last two weeks fall well short: watch, not yet behind
+        for x in r["strategies"]:
+            x["real"] = -0.08
+    w = goal.strategy_check(MODE, m, {}, reports=mix)
+    assert w["state"] == "watch" and 0 < w["streak"] < 13
+
+
+def test_watch_flags_a_faded_member_holding_money():
+    bt = {"health": {"a": {"state": "faded"}, "b": {"state": "ok"}}}
+    pvm = [{"id": "a", "value": 4100.0}, {"id": "b", "value": 0.0}]
+    c = goal.strategy_check(MODE, ["a", "b"], bt, pvm, reports=_reports(20, 0.004, 0.003))
+    assert c["state"] == "watch" and [f["id"] for f in c["flagged"]] == ["a"] and c["flagged"][0]["flag"] == "Faded"
+    c2 = goal.strategy_check(MODE, ["a", "b"], bt, [{"id": "a", "value": 0.0}], reports=_reports(20, 0.004, 0.003))
+    assert c2["state"] == "ok" and not c2["flagged"]       # no money in it: not flagged
+
+
+def test_cautious_numbers_watch_shows_both_behind_switches():
+    today = date(2026, 12, 9)
+    base = goal.numbers(R, 41_519.0, 1e6, "2031-12", today, {"state": "ok", "believed": 0})
+    w = goal.numbers(R, 41_519.0, 1e6, "2031-12", today, {"state": "watch", "believed": 0.08})
+    b = goal.numbers(R, 41_519.0, 1e6, "2031-12", today, {"state": "behind", "believed": 0.16})
+    assert w["basis"] == "backtest" and w["suggest"] == base["suggest"] and w["cautious"]["suggest"] > base["suggest"] and w["cautious"]["stay"] < 0.8
+    assert b["basis"] == "cautious" and b["before"] == base["suggest"] and b["suggest"] > w["cautious"]["suggest"] and b["stay"] < w["cautious"]["stay"]
+    assert b["cagr"]["cautious"] < b["cagr"]["backtest"]
+    assert b["fan"]["rows"][-1][2] < base["fan"]["rows"][-1][2] * 2      # the paths are the cautious ones
+    weeks, tops, _ = goal.schedule(today, "2031-12")
+    assert goal.chance(goal.paths(goal.lowered(R, 0.16), weeks + goal.EXTRA), 41_519.0, 1e6, weeks, tops, b["suggest"]) >= 0.8
+
+
+def test_view_switches_to_cautious_and_back_with_a_log(clean, monkeypatch):
+    tz = goal.TZ
+    goal.save(MODE, 1e6, "2031-12", today=date(2026, 12, 9))
+    bt = _bt()
+    state = {"s": {"state": "ok", "believed": 0.0, "flagged": [], "streak": 0}}
+    monkeypatch.setattr(goal, "strategy_check", lambda *a, **k: state["s"])
+    v1 = goal.view(MODE, now=datetime(2026, 12, 9, 10, tzinfo=tz), value=41_519.0, bt=bt, members=["a"])
+    state["s"] = {"state": "behind", "believed": 0.16, "flagged": [{"name": "QLD", "flag": "Faded"}], "streak": 14}
+    v2 = goal.view(MODE, now=datetime(2026, 12, 10, 10, tzinfo=tz), value=41_519.0, bt=bt, members=["a"])
+    assert v2["basis"] == "cautious" and v2["this_month"] == v2["suggest"] > v1["this_month"] and v2["before"] == v1["this_month"]
+    assert any(e["kind"] == "switch" and "Switched to cautious" in e["note"] for e in v2["events"])
+    assert v2["log"][0]["basis"] == "cautious"
+    state["s"] = {"state": "ok", "believed": 0.0, "flagged": [], "streak": 0}
+    v3 = goal.view(MODE, now=datetime(2026, 12, 11, 10, tzinfo=tz), value=41_519.0, bt=bt, members=["a"])
+    assert v3["basis"] == "backtest" and v3["this_month"] == pytest.approx(v1["this_month"], rel=0.01)   # worked out again two days later
+    assert any("Back to the backtest number" in e["note"] for e in v3["events"])
+
+
+def test_month_line_says_before_and_after(clean, monkeypatch):
+    goal.save(MODE, 1e6, "2031-12")
+    monkeypatch.setattr(goal, "view", lambda mode, bt=None: {"set": True, "target": 1e6, "by": "2031-12", "this_month": 6430.0,
+        "basis": "cautious", "before": 3070.0, "check": {"streak": 14, "flagged": [{"name": "QLD · split", "flag": "Faded"}]}, "log": [{"now": True}]})
+    t = goal.month_line(MODE)
+    assert "$6,430 this month (was $3,070)" in t and "14 weeks" in t and "QLD Faded" in t

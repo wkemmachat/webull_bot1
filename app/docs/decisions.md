@@ -1,6 +1,13 @@
 <!--{"title": "Design decisions", "group": "Help"}-->
 # Design decisions (October 2026)
 
+- **Goal: strategy check and cautious top-up** (9 Dec 2026, your choices): the backtest top-up assumes the strategies keep
+  their history. From 13 weeks of weekly reports, live is compared with its own backtest for today's members only (a
+  replaced member's shortfall goes with it); only shortfalls count, believed by weeks ÷ (weeks + 26) (half at 6 months:
+  the cautious figure only appears once the gap is outside the normal range, which luck rarely does, so it can be trusted
+  sooner than a year; capped at 40% a year). Watch shows both numbers and keeps the backtest one; Behind (13 weeks in a
+  row outside the range) switches automatically to the cautious number and shows before → after. Live ahead never lowers
+  the top-up.
 - **Goal card** (9 Dec 2026, your design): you set a target and a month; each month the bot gives the top-up for an 80%
   chance. Paths are a block bootstrap (26-week blocks, 2,000 paths, fixed seed) of the pool backtest of today's members,
   from the first day 80% of them had history (about Nov 2011 for the 18 Live members), because earlier years had too few

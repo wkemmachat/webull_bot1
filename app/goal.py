@@ -18,6 +18,15 @@ Tracking
   the bot that month (Money page: Webull → bot) less money given back (bot → Webull); moves inside the bot do not count.
   "Chance after" a month: from the value at the start of the next month, if the top-ups had stayed at that month's
   suggestion; adding less than suggested shows as a lower chance.
+
+Strategy check (9 Dec 2026)
+  The backtest top-up assumes the strategies do as well as their history. The check compares live with the backtest over
+  the same weeks (the Saturday weekly reports, today's members only, weighted by the money in each), from 13 weeks on.
+  Only a shortfall counts; a short record is mostly luck, so believed = shortfall × weeks / (weeks + 26) (half at 6
+  months). States: early (under 13 weeks), ok, watch (live below the normal range now, or a member holding money is
+  Faded or Behind) and behind (below the normal range 13 weekly reports in a row). Cautious paths are the same blocks with
+  each week's return lowered by the believed shortfall. In watch the backtest number stays and the cautious one is shown;
+  in behind the card switches to the cautious number by itself (logged as before → after) and back when it clears.
 """
 from __future__ import annotations
 
@@ -43,6 +52,11 @@ SEED = 20261209
 FAN_Q = (10, 20, 50, 80, 90)
 MIN_WEEKS = 260          # at least 5 years of weekly history to draw from
 EXTRA = 112              # paths run this many weeks past the goal (room for "a year or two later")
+CHECK_WEEKS = 13         # the strategy check starts after this many weekly reports with today's members' money
+HALF_TRUST = 26          # weeks of live record at which half of its shortfall is believed (believed = weeks / (weeks + 26))
+BEHIND_STREAK = 13       # weeks in a row outside the normal range before the card switches to the cautious top-up
+MAX_BELIEVED = 0.40      # never take more than 40% a year off the backtest's returns
+FLAG_VALUE = 50.0        # a member counts as "holding money" above this
 _CACHE: dict = {}
 
 
@@ -121,12 +135,17 @@ def preview(mode: str, target: float, by: str) -> dict:
     r, _frm = returns(bt)
     if len(r) < 60:
         return {"error": "Not enough backtest history for today's members"}
-    value = float(pool.view(mode)["total"] or 0)
-    weeks, tops, keys = schedule(today, by)
-    G = paths(r, weeks + EXTRA)                       # the same paths as the card, so the preview matches it
-    s = need(G, value, target, weeks, tops)
-    return {"target": target, "by": by, "suggest": s, "months_left": len(keys), "put_in": s * len(keys), "value": round(value, 2),
-            "chance_none": chance(G, value, target, weeks, tops, 0.0)}
+    pv = pool.view(mode)
+    value = float(pv["total"] or 0)
+    try:
+        sc = strategy_check(mode, members, bt, pv.get("members"))
+    except Exception as e:
+        log.warning("goal strategy check: %s", e)
+        sc = None
+    res = numbers(r, value, target, by, today, sc)      # the same numbers as the card, so the preview matches it
+    return {"target": target, "by": by, "suggest": res["suggest"], "months_left": res["months_left"], "put_in": res["put_in"],
+            "value": round(value, 2), "chance_none": res["chance_none"], "basis": res["basis"], "before": res.get("before"),
+            "cautious": res.get("cautious"), "state": (sc or {}).get("state")}
 
 
 def clear(mode: str):
@@ -250,6 +269,90 @@ def compute(r: np.ndarray, value: float, target: float, by: str, today: date) ->
     return out
 
 
+def lowered(r: np.ndarray, short: float) -> np.ndarray:
+    """Weekly returns with `short` a year taken off (on the log scale, so the ups and downs stay the same)."""
+    return np.exp(np.log1p(r) - math.log1p(short) / 52) - 1 if short > 0 else r
+
+
+def strategy_check(mode: str, members: list, bt: dict, pv_members: list | None = None, reports: list | None = None) -> dict:
+    """Live against its own backtest for today's members: state, shortfall a year, how much of it is believed, flagged
+    members (holding money and Faded or Behind)."""
+    from . import pooltrack, weekly
+    from . import strategies as S
+    reports = weekly.stored(mode) if reports is None else reports
+    mem = set(members or [])
+    weeks, live, btv, streak, gaps = 0, 1.0, 1.0, 0, []
+    per, all_gaps, _tot = pooltrack.compound(reports)
+    sig = pooltrack.sigma(all_gaps)
+    for r in reversed(reports or []):
+        ss = [x for x in r.get("strategies") or [] if x.get("id") in mem and x.get("real") is not None
+              and x.get("backtest") is not None and (x.get("value") or 0) > pooltrack.MIN_VALUE]
+        w = sum(x["value"] for x in ss)
+        if w <= 0:
+            continue
+        live *= 1 + sum(x["value"] * x["real"] for x in ss) / w
+        btv *= 1 + sum(x["value"] * x["backtest"] for x in ss) / w
+        weeks += 1
+        band = pooltrack.band(sig / math.sqrt(max(len(mem), 1)), weeks)
+        streak = streak + 1 if (live - btv) < -band else 0
+    short = ((btv / live) ** (52 / weeks) - 1) if weeks and live > 0 else 0.0
+    trust = weeks / (weeks + HALF_TRUST) if weeks else 0.0
+    believed = min(max(short, 0.0) * trust, MAX_BELIEVED) if weeks >= CHECK_WEEKS else 0.0
+    health = (bt or {}).get("health") or {}
+    money = {m["id"]: m.get("value") or 0 for m in (pv_members or [])}
+    flagged = []
+    for sid in members or []:
+        p = per.get(sid)
+        verdict = None
+        if p:
+            b = pooltrack.band(sig, p["weeks"])
+            verdict = pooltrack.verdict(p["live"] - p["bt"], p["weeks"], b)
+        h = (health.get(sid) or {}).get("state")
+        if money.get(sid, 0) > FLAG_VALUE and (h == "faded" or verdict == "behind"):
+            st = S.get(sid)
+            flagged.append({"id": sid, "name": (st.name if st else sid).split(" (")[0], "money": round(money[sid], 2),
+                            "flag": "Behind" if verdict == "behind" else "Faded"})
+    if weeks < CHECK_WEEKS:
+        state = "early"
+    elif streak >= BEHIND_STREAK and believed > 0:
+        state = "behind"
+    elif (streak > 0 and believed > 0) or flagged:
+        state = "watch"
+    else:
+        state = "ok"
+    return {"state": state, "weeks": weeks, "need_weeks": CHECK_WEEKS, "live": live - 1, "bt": btv - 1, "short": short,
+            "trust": trust, "believed": believed, "streak": streak, "flagged": flagged, "half_trust": HALF_TRUST}
+
+
+def numbers(r: np.ndarray, value: float, target: float, by: str, today: date, sc: dict | None) -> dict:
+    """The card's numbers by the backtest, and with the cautious paths when the check is watch or behind: in behind the
+    cautious paths drive everything (top-up, paths, moves, other ways) and the backtest top-up is kept as "before"."""
+    key = (round(value, -1), target, by, today, len(r), float(r[-1]), float(r.sum()), round((sc or {}).get("believed", 0), 4),
+           (sc or {}).get("state"))
+    hit = _CACHE.get(key)
+    if hit is not None:
+        return hit
+    res = compute(r, value, target, by, today)
+    res["basis"] = "backtest"
+    st, b = (sc or {}).get("state"), (sc or {}).get("believed", 0)
+    if st in ("watch", "behind") and b > 0:
+        rc = lowered(r, b)
+        weeks, tops, _ = schedule(today, by)
+        Gc = paths(rc, weeks + EXTRA)
+        stay = chance(Gc, value, target, weeks, tops, res["suggest"])
+        if st == "behind":
+            before = res["suggest"]
+            res = compute(rc, value, target, by, today) | {"basis": "cautious", "before": before, "stay": stay}
+        else:
+            res["cautious"] = {"suggest": need(Gc, value, target, weeks, tops), "stay": stay}
+        g = float(np.prod(1 + rc) ** (52 / len(rc)) - 1)
+        res["cagr"] = {"backtest": float(np.prod(1 + r) ** (52 / len(r)) - 1), "cautious": g}
+    if len(_CACHE) > 80:
+        _CACHE.clear()
+    _CACHE[key] = res
+    return res
+
+
 def added(mode: str, ym: str) -> float:
     """Money given to the bot in a month (Webull → bot) less money given back (bot → Webull), Bangkok months."""
     y, m = int(ym[:4]), int(ym[5:7])
@@ -298,8 +401,10 @@ def view(mode: str, now: datetime | None = None, value: float | None = None, bt:
     members = list(members if members is not None else c["members"])
     if bt is None:
         bt = pool.backtest(members, pool.slot_pct(c), float(c["cap_pct"]), float(c["min_pct"])) if members else {"ready": True, "error": "no members"}
+    pvm = None
     if value is None:
-        value = float(pool.view(mode)["total"] or 0)
+        pv = pool.view(mode)
+        value, pvm = float(pv["total"] or 0), pv.get("members")
     out = {"set": True, "target": g["target"], "by": g["by"], "start": g.get("start", cur), "conf": CONF, "month": cur,
            "value": round(value, 2), "members": len(members), "events": g.get("events", [])[-12:]}
     if g["by"] < cur:
@@ -312,14 +417,13 @@ def view(mode: str, now: datetime | None = None, value: float | None = None, bt:
     r, frm = returns(bt)
     if len(r) < 60:
         return out | {"error": "Not enough backtest history for today's members"}
-    key = (mode, g["target"], g["by"], cur, today, round(value, -1), _members_key(members), len(r), float(r[-1]))
-    res = _CACHE.get(key)
-    if res is None:
-        res = compute(r, value, g["target"], g["by"], today)
-        if len(_CACHE) > 50:
-            _CACHE.clear()
-        _CACHE[key] = res
-    out.update(res, history_from=frm)
+    try:
+        sc = strategy_check(mode, members, bt, pvm)
+    except Exception as e:
+        log.warning("goal strategy check: %s", e)
+        sc = None
+    res = numbers(r, value, g["target"], g["by"], today, sc)
+    out.update(res, history_from=frm, check=sc)
     # this month's top-up: fixed the first time the month is seen; again on a lineup or goal change
     mk = _members_key(members)
     months = g.setdefault("months", {})
@@ -332,13 +436,22 @@ def view(mode: str, now: datetime | None = None, value: float | None = None, bt:
                 months[prev]["after"] = chance(paths(r, w + EXTRA), value, g["target"], w, t, months[prev]["suggest"])
             except Exception as e:
                 log.warning("goal chance after: %s", e)
-        months[cur] = snap = {"suggest": res["suggest"], "t": int(time.time()), "members": mk, "value": round(value, 2)}
+        months[cur] = snap = {"suggest": res["suggest"], "t": int(time.time()), "members": mk, "value": round(value, 2),
+                              "basis": res["basis"], "before": res.get("before")}
         dirty = True
     elif snap.get("members") != mk:
         g.setdefault("events", []).append({"t": int(time.time()), "month": cur, "kind": "lineup",
                                            "note": f"Lineup changed: ${snap['suggest']:,.0f} became ${res['suggest']:,.0f}",
                                            "old": snap["suggest"], "new": res["suggest"]})
-        snap.update(suggest=res["suggest"], members=mk, t=int(time.time()))
+        snap.update(suggest=res["suggest"], members=mk, t=int(time.time()), basis=res["basis"], before=res.get("before"))
+        dirty = True
+    elif snap.get("basis", "backtest") != res["basis"]:
+        to_c = res["basis"] == "cautious"
+        note = (f"Switched to cautious: ${snap['suggest']:,.0f} → ${res['suggest']:,.0f}" if to_c
+                else f"Back to the backtest number: ${snap['suggest']:,.0f} → ${res['suggest']:,.0f}")
+        g.setdefault("events", []).append({"t": int(time.time()), "month": cur, "kind": "switch", "note": note,
+                                           "old": snap["suggest"], "new": res["suggest"]})
+        snap.update(suggest=res["suggest"], t=int(time.time()), basis=res["basis"], before=res.get("before"))
         dirty = True
     if dirty:
         db.set_state(_key(mode), g)
@@ -360,6 +473,7 @@ def _log(mode: str, g: dict, cur: str, value: float) -> list:
         sug = s.get("suggest")
         ev = [e for e in g.get("events", []) if e.get("month") == k]
         rows.append({"month": k, "ret": me["ret"].get(k), "suggest": sug, "added": a, "diff": (a - sug) if sug is not None else None,
+                     "basis": s.get("basis", "backtest") if sug is not None else None,
                      "value": round(value, 2) if k == cur else me["value"].get(k), "after": s.get("after"), "now": k == cur,
                      "events": [e["note"] for e in ev]})
         k = _add_months(k, 1)
@@ -384,4 +498,12 @@ def month_line(mode: str, bt: dict | None = None) -> str:
         d = v["this_month"] - prev["suggest"]
         if abs(d) >= 10:
             why = f" ${abs(d):,.0f} {'more' if d > 0 else 'less'} than last month."
-    return f"\n🎯 Goal {tt} by {by}: top up ${v['this_month']:,.0f} this month for an 80% chance.{why}"
+    sc = v.get("check") or {}
+    if v.get("basis") == "cautious" and v.get("before") is not None:
+        fl = ", ".join(f"{f['name'].split(' ·')[0]} {f['flag']}" for f in sc.get("flagged", []))
+        return (f"\n🎯 Goal {tt} by {by}: top up ${v['this_month']:,.0f} this month (was ${v['before']:,.0f}). Live has trailed its "
+                f"backtest for {sc.get('streak', 0)} weeks, so the cautious number is used.{(' ' + fl + '.') if fl else ''}")
+    extra = ""
+    if sc.get("state") == "watch" and v.get("cautious"):
+        extra = f" Watch: live trails its backtest; if that continues it would be ${v['cautious']['suggest']:,.0f}."
+    return f"\n🎯 Goal {tt} by {by}: top up ${v['this_month']:,.0f} this month for an 80% chance.{why}{extra}"

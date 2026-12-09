@@ -135,7 +135,8 @@
       return `<div class="gl-row"><span>${ym(r.month)}${r.now ? ' <span class="muted tiny">so far</span>' : ''}${(r.events || []).map((e) => `<div class="tiny" style="color:var(--info)">${U.esc(e)}</div>`).join('')}</span>
         <span class="num ${U.cls(r.ret)}">${sp(r.ret)}</span><span class="num">${usd(r.suggest)}</span><span class="num">${usd(r.added)}</span>
         <span class="num" style="color:${d == null ? 'var(--muted)' : r.now ? 'var(--muted)' : d < -0.5 ? 'var(--warn-fg)' : d > 0.5 ? 'var(--up)' : 'var(--muted)'}">${d == null ? '—' : r.now ? (d < 0 ? usd(-d) + ' to go' : 'done') : Math.abs(d) < 0.5 ? 'on plan' : (d > 0 ? '+' : '') + usd(d)}</span>
-        <span class="num">${kM(r.value)}</span><span class="num" style="color:${r.after != null && r.after < g.conf - 0.005 ? 'var(--warn-fg)' : 'inherit'}">${r.after == null ? '—' : pct(r.after)}</span></div>`;
+        <span class="num">${kM(r.value)}</span><span>${r.basis === 'cautious' ? U.pill('err', 'Cautious') : r.basis ? '<span class="muted tiny">Backtest</span>' : '—'}</span>
+        <span class="num" style="color:${r.after != null && r.after < g.conf - 0.005 ? 'var(--warn-fg)' : 'inherit'}">${r.after == null ? '—' : pct(r.after)}</span></div>`;
     }).join('');
     const n = done.length;
     const tiles = `<div class="xr-tiles" style="margin-bottom:8px">${n ? `
@@ -144,8 +145,42 @@
       <div class="xr-tile"><div class="muted tiny">${!n ? 'Past months' : gap < -0.5 ? 'Behind by' : gap > 0.5 ? 'Ahead by' : 'On plan'}</div><b class="num" style="color:${gap < -0.5 ? 'var(--warn-fg)' : gap > 0.5 ? 'var(--up)' : 'inherit'}">${n ? usd(Math.abs(gap)) : '—'}</b><div class="muted tiny">${n ? `${under} month${under === 1 ? '' : 's'} under` : 'the first month is running'}</div></div>` : ''}
       ${cur && cur.suggest != null ? `<div class="xr-tile"><div class="muted tiny">This month</div><b class="num">${usd(cur.added)} of ${usd(cur.suggest)}</b><div class="muted tiny">${cur.added + 0.5 >= cur.suggest ? 'done' : usd(cur.suggest - cur.added) + ' to go'}</div></div>` : ''}</div>`;
     return `<div class="gl-sec"><h3 class="gl-h3">Your top-ups</h3>${tiles}
-      <div class="gl-tab"><div class="gl-row gl-h"><span>Month</span><span>Pool</span><span>Suggested</span><span>Added</span><span>Difference</span><span>Value</span><span>Chance after</span></div>${body}</div>
+      <div class="gl-tab"><div class="gl-row gl-h"><span>Month</span><span>Pool</span><span>Suggested</span><span>Added</span><span>Difference</span><span>Value</span><span>Based on</span><span>Chance after</span></div>${body}</div>
       <div class="muted tiny" style="margin-top:6px">Added = money given to the bot that month (Money page: Webull → bot) less money given back. Moves inside the bot do not count. Chance after = the chance at the start of the next month if top-ups had stayed at that month's suggestion.</div></div>`;
+  }
+
+  const p1 = (x) => (x == null ? '—' : Math.round(x * 100) + '%');
+  function strip(g) {
+    const c = g.check;
+    if (!c) return '';
+    const sh = Math.round(Math.abs(c.short) * 100);
+    const fl = (c.flagged || []).map((f) => `${U.esc(f.name.split(' ·')[0])} is ${f.flag}`).join(', ');
+    const S = {
+      early: ['', 'clock', `<b>Live check starts after ${c.need_weeks} weeks.</b> ${c.weeks} of ${c.need_weeks} so far. Until then the top-up comes from the backtest alone.`],
+      ok: ['ok', 'check', `<b>Strategies on track.</b> Over ${c.weeks} weeks live is ${c.short <= 0 ? sh + '% a year ahead of' : sh + '% a year behind'} its backtest${c.short > 0 ? ', within the normal range' : ''}. No member with money is flagged.`],
+      watch: ['warn', 'alert', `<b>Watch.</b> ${c.streak > 0 ? `Over ${c.weeks} weeks live trails its backtest by ${sh}% a year, outside the normal range. ` : ''}${fl ? fl + '. ' : ''}This month stays at the backtest number${g.cautious ? '; the cautious one is shown beside it' : ''}.`],
+      behind: ['err', 'alert', `<b>Behind, switched automatically.</b> Live has trailed its backtest beyond the normal range for ${c.streak} weeks in a row: ${sh}% a year over ${c.weeks} weeks. This month's top-up uses the cautious number.`]}[c.state];
+    return `<div class="gl-strip ${S[0]}"><span class="gl-ic" aria-hidden="true">${S[1] === 'check' ? '✓' : S[1] === 'clock' ? '◔' : '!'}</span><div>${S[2]}</div></div>`;
+  }
+  function whyHtml(g) {
+    const c = g.check;
+    if (!c || c.state === 'early') return '';
+    const t = Math.round(c.trust * 100);
+    const meter = `<div class="gl-h3" style="margin-top:10px">How much of the shortfall is believed</div>
+      <div class="gl-meter"><i style="width:${t}%"></i></div>
+      <div class="gl-mk"><span>0%</span><span>3 mo · 33%</span><span>6 mo · 50%</span><span>1 yr · 67%</span><span>2 yrs · 80%</span></div>
+      <div class="muted tiny">${c.weeks} weeks of live trading → ${t}% believed. A short record is mostly luck, so it counts less; half at 6 months.</div>`;
+    if (c.state === 'ok') return `<div class="gl-sec">${meter}<div class="muted tiny" style="margin-top:6px">${c.short <= 0 ? 'Live is ahead, so nothing is taken off: the card never shows a lower, more hopeful number.' : 'The gap is inside the normal range, so nothing is taken off yet.'}</div></div>`;
+    const cg = g.cagr || {};
+    const fl = (c.flagged || []).map((f) => `<div class="gl-alt"><span>${U.esc(f.name)} · ${usd(f.money)} in it</span>${U.pill('err', f.flag)}</div>`).join('');
+    return `<div class="gl-sec"><h3 class="gl-h3">Why</h3><div class="gl-kv">
+        <span>Live vs its own backtest, same weeks, today's members only</span><span class="num">${c.weeks} weeks</span>
+        <span>Live fell short by</span><span class="num">${c.short > 0 ? Math.round(c.short * 100) + '% a year' : 'nothing'}</span>
+        <span>Believed (${c.weeks} ÷ (${c.weeks} + ${c.half_trust}))</span><span class="num"><b>${Math.round(c.believed * 100)}% a year</b></span>
+        ${cg.backtest != null ? `<span>Backtest since ${g.history_from ? g.history_from.slice(0, 4) : 'its start'} → cautious paths</span><span class="num">${cg.backtest > 0 ? '+' : ''}${Math.round(cg.backtest * 100)}% → ${cg.cautious > 0 ? '+' : ''}${Math.round(cg.cautious * 100)}% a year</span>` : ''}</div>
+      ${meter}
+      ${fl ? `<div class="gl-h3" style="margin-top:12px">Members flagged</div>${fl}` : ''}
+      <div class="gl-do"><b>What you can do:</b> top up the cautious amount, give it longer${g.basis === 'cautious' ? ' ("other ways" use the cautious paths too)' : ''}, or review the flagged members on the <a href="#/money">Money page</a>. Replacing a member drops its shortfall and both numbers are worked out again.</div></div>`;
   }
 
   function card(g) {
@@ -166,10 +201,16 @@
     const moves = [['A flat month', m.flat], ['A +10% month', m.up, 'var(--up)'], ['A −10% month', m.down, 'var(--warn-fg)'], ['−10%, then −5%', m.down2, 'var(--warn-fg)']]
       .filter((x) => x[1] != null).map((x) => tile(x[0], usd(x[1]), '', x[2])).join('');
     const end = g.fan.rows[g.fan.rows.length - 1];
-    const hero = `<div class="gl-hero"><div class="gl-big">
-        <div class="muted small">Top up this month (${ym(g.month)})</div>
-        <div class="gl-amt num">${usd(g.this_month)}</div>
-        <div class="small">for an <b>80% chance</b> to reach <b>${usd(g.target)}</b> by ${ym(g.by)}</div>
+    const cautious = g.basis === 'cautious' && g.before != null;
+    const watchBox = g.check && g.check.state === 'watch' && g.cautious ? `<div class="gl-watch"><div class="muted tiny">If the shortfall continues</div>
+        <div class="num" style="font-size:22px;font-weight:650;color:var(--warn-fg)">${usd(g.cautious.suggest)}</div>
+        <div class="muted tiny">80% with returns ${Math.round(g.check.believed * 100)}% a year lower · at ${usd(g.this_month)} the chance would be ${p1(g.cautious.stay)}</div></div>` : '';
+    const hero = `<div class="gl-hero"><div class="gl-big${cautious ? ' gl-cau' : ''}">
+        <div class="muted small">Top up this month (${ym(g.month)})${cautious ? ' · switched to cautious' : g.check && g.check.state === 'watch' ? ' · by the backtest' : ''}</div>
+        ${cautious ? `<div class="gl-ba"><span class="gl-old num">${usd(g.before)}</span><span class="muted">→</span><span class="gl-amt num" style="color:var(--err-fg)">${usd(g.this_month)}</span></div>` : `<div class="gl-amt num">${usd(g.this_month)}</div>`}
+        <div class="small">for an <b>80% chance</b> to reach <b>${usd(g.target)}</b> by ${ym(g.by)}${cautious ? ' if live keeps trailing the way it has' : ''}</div>
+        ${cautious ? `<div class="muted tiny">Before: ${usd(g.before)} by the backtest. Staying there gives about a ${p1(g.stay)} chance.</div>` : ''}
+        ${watchBox}
         <div class="muted tiny" style="margin-top:6px">${g.added_now > 0.5 ? `Added this month: <b style="color:var(--text)">${usd(g.added_now)}</b> · ${g.to_go > 0.5 ? usd(g.to_go) + ' to go' : 'done for this month'}` : `Today's pool ${kM(g.value)} · without top-ups the chance is ${pct(g.chance_none)}`}</div>
         ${Math.abs(g.suggest - g.this_month) >= 10 ? `<div class="muted tiny">Worked out from today's value it would be ${usd(g.suggest)}; this month's number stays as set on the 1st.</div>` : ''}</div>
       <div class="xr-tiles gl-side">
@@ -177,7 +218,7 @@
         ${tile('8 in 10 paths end', 'above ' + kM(end[1]), 'middle ' + kM(end[2]))}
         ${tile('Lineup', `${g.members} members`, lineup ? 'changed ' + ym(lineup.month) : 'no change since the goal')}
         ${tile('Without top-ups', pct(g.chance_none), 'chance from today')}</div></div>`;
-    return head + hero + `
+    return head + strip(g) + hero + whyHtml(g) + `
       <div class="gl-sec"><h3 class="gl-h3">Possible paths if you top up ${usd(g.this_month)} every month</h3><div id="gl-fan">${fanSvg(g)}</div>
         <div class="row tiny muted" style="gap:14px;flex-wrap:wrap"><span class="row" style="gap:5px"><i class="xr-lg" style="background:color-mix(in srgb,var(--ok-fg) 35%,transparent)"></i>8 in 10 paths above the lower edge</span>
         <span class="row" style="gap:5px"><i class="xr-lg" style="background:var(--ok-fg);height:3px"></i>Middle path</span><span class="row" style="gap:5px"><i class="xr-lg" style="border-top:2px dashed var(--dn);height:0"></i>Target</span></div></div>
