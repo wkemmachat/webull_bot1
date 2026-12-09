@@ -10,13 +10,92 @@
   const sp = (x) => (x == null ? '—' : (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(x * 100).toFixed(1) + '%');
   const yearsTo = (from, to) => { const n = (+to.slice(0, 4) - +from.slice(0, 4)) * 12 + (+to.slice(5, 7) - +from.slice(5, 7)); return n >= 12 ? `${(n / 12).toFixed(n % 12 ? 1 : 0)} years` : `${n} months`; };
 
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const addM = (k, n) => { const t = +k.slice(0, 4) * 12 + (+k.slice(5, 7) - 1) + n; return `${Math.floor(t / 12)}-${String(t % 12 + 1).padStart(2, '0')}`; };
+  const diffM = (a, b) => (+b.slice(0, 4) - +a.slice(0, 4)) * 12 + (+b.slice(5, 7) - +a.slice(5, 7));
+  const PICKS = [250e3, 500e3, 1e6, 2e6, 5e6], YEARS = [3, 5, 7, 10];
+
   function form(g) {
-    const t = g.set ? Math.round(g.target) : '';
+    const t = g.set ? Math.round(g.target) : 1e6;
     const by = g.set ? g.by : g.default_by;
-    return `<div class="gl-form"><label class="muted small">Target<div class="gl-in"><span class="muted">$</span><input type="number" id="gl-t" min="1000" step="1000" value="${t}" placeholder="1000000"></div></label>
-      <label class="muted small">By<div class="gl-in"><input type="month" id="gl-by" value="${by}" min="${g.month}"></div></label>
-      <button type="button" class="btn p s" id="gl-save">${g.set ? 'Save' : 'Set goal'}</button>${g.set ? '<button type="button" class="btn s" id="gl-cancel">Cancel</button>' : ''}</div>
+    const yrs = diffM(g.month, by) / 12;
+    const exact = !Number.isInteger(yrs);
+    const y0 = +g.month.slice(0, 4);
+    return `<div class="gl-form2" data-by="${by}" data-exact="${exact ? 1 : 0}">
+      <div><span class="gl-lab">Target</span>
+        <div class="gl-in gl-big-in"><span class="muted">$</span><input id="gl-t" inputmode="numeric" autocomplete="off" value="${t.toLocaleString('en-US')}" aria-label="Target in dollars"></div>
+        <div class="gl-chips" id="gl-tc">${PICKS.map((v) => `<button type="button" data-v="${v}">${kM(v)}</button>`).join('')}</div>
+        <div class="muted tiny" id="gl-x"></div></div>
+      <div><span class="gl-lab">In</span>
+        <div class="gl-step"><button type="button" id="gl-ym" aria-label="One year less">−</button><span id="gl-y"></span><button type="button" id="gl-yp" aria-label="One year more">+</button></div>
+        <div class="gl-chips" id="gl-yc">${YEARS.map((y) => `<button type="button" data-y="${y}">${y} yrs</button>`).join('')}</div>
+        <div class="muted tiny">By <b style="color:var(--text)" id="gl-byt"></b> · <a href="#" id="gl-exl">pick an exact month</a></div>
+        <div class="gl-exact" id="gl-ex" ${exact ? '' : 'hidden'}><select id="gl-mon" aria-label="Month">${MONTHS.map((m, i) => `<option value="${i + 1}">${m}</option>`).join('')}</select>
+          <select id="gl-yr" aria-label="Year">${Array.from({ length: 51 }, (_, i) => `<option>${y0 + i}</option>`).join('')}</select></div></div></div>
+      <div class="gl-pv"><div><div class="muted tiny">Preview before you save</div><div class="small" id="gl-pv"><span class="spin"></span></div><div class="muted tiny" id="gl-pvn"></div></div>
+        <div class="row" style="gap:8px"><button type="button" class="btn p" id="gl-save">${g.set ? 'Save goal' : 'Set goal'}</button>${g.set ? '<button type="button" class="btn s" id="gl-cancel">Cancel</button>' : ''}</div></div>
       <div class="muted tiny" id="gl-err" style="color:var(--err-fg)"></div>`;
+  }
+
+  function bindForm(box, mode, g, me) {
+    const root = box.querySelector('.gl-form2');
+    if (!root) return;
+    const $ = (s) => box.querySelector(s);
+    let T = Math.round(g.set ? g.target : 1e6), BY = root.dataset.by, timer = null, seq = 0;
+    const cur = g.month;
+    const show = () => {
+      $('#gl-t').value = T ? T.toLocaleString('en-US') : '';
+      box.querySelectorAll('#gl-tc button').forEach((b) => b.classList.toggle('on', +b.dataset.v === T));
+      const m = diffM(cur, BY), y = m / 12;
+      $('#gl-y').textContent = Number.isInteger(y) ? `${y} year${y === 1 ? '' : 's'}` : `${Math.floor(y) ? Math.floor(y) + ' yr ' : ''}${m % 12} mo`;
+      box.querySelectorAll('#gl-yc button').forEach((b) => b.classList.toggle('on', +b.dataset.y * 12 === m));
+      $('#gl-byt').textContent = `${MONTHS[+BY.slice(5, 7) - 1]} ${BY.slice(0, 4)}`;
+      $('#gl-mon').value = String(+BY.slice(5, 7)); $('#gl-yr').value = BY.slice(0, 4);
+      const v = g.value || null;
+      $('#gl-x').textContent = v && T ? `${T / v >= 10 ? Math.round(T / v) : (T / v).toFixed(1)}× today's pool (${kM(v)})` : '';
+      clearTimeout(timer); timer = setTimeout(preview, 350);
+    };
+    const preview = async () => {
+      const my = ++seq, pv = $('#gl-pv'), pn = $('#gl-pvn');
+      if (!T || T < 1000) { pv.textContent = 'Enter a target of at least $1,000.'; pn.textContent = ''; return; }
+      if (BY < cur) { pv.textContent = 'Pick a month from this month on.'; pn.textContent = ''; return; }
+      pv.innerHTML = '<span class="spin"></span>';
+      try {
+        const r = await U.api('/api/goal/preview?mode=' + mode, { body: { target: T, by: BY } });
+        if (my !== seq || !box.isConnected) return;
+        if (r.pending) { pv.textContent = 'Working out the pool backtest of today\'s members…'; pn.textContent = ''; timer = setTimeout(preview, 5000); return; }
+        if (r.error) { pv.textContent = r.error; pn.textContent = ''; return; }
+        if (!g.value) { g.value = r.value; $('#gl-x').textContent = `${T / r.value >= 10 ? Math.round(T / r.value) : (T / r.value).toFixed(1)}× today's pool (${kM(r.value)})`; }
+        pv.innerHTML = r.suggest ? `<b class="num gl-pva">≈ ${usd(r.suggest)}</b> a month for an 80% chance` : '<b class="gl-pva">No top-up needed</b> for an 80% chance';
+        pn.textContent = r.suggest ? `You'd put in about ${kM(r.put_in)} over ${r.months_left} months · without top-ups the chance is ${pct(r.chance_none)}` : `Without top-ups the chance is already ${pct(r.chance_none)}`;
+      } catch (e) { if (my === seq) { pv.textContent = e.message; pn.textContent = ''; } }
+    };
+    $('#gl-t').addEventListener('input', (e) => {
+      const el = e.target, before = el.value.slice(0, el.selectionStart).replace(/[^0-9]/g, '').length;
+      T = +el.value.replace(/[^0-9]/g, '') || 0;
+      show();
+      let n = 0, pos = 0; const s = el.value;                // keep the caret after the same digit once commas move
+      while (pos < s.length && n < before) { if (/[0-9]/.test(s[pos])) n++; pos++; }
+      el.setSelectionRange(pos, pos);
+    });
+    box.querySelectorAll('#gl-tc button').forEach((b) => b.addEventListener('click', () => { T = +b.dataset.v; show(); }));
+    box.querySelectorAll('#gl-yc button').forEach((b) => b.addEventListener('click', () => { BY = addM(cur, +b.dataset.y * 12); show(); }));
+    $('#gl-ym').addEventListener('click', () => { const m = diffM(cur, BY); BY = addM(cur, Math.max(12, (Math.ceil(m / 12) - 1) * 12)); show(); });
+    $('#gl-yp').addEventListener('click', () => { const m = diffM(cur, BY); BY = addM(cur, Math.min(600, (Math.floor(m / 12) + 1) * 12)); show(); });
+    $('#gl-exl').addEventListener('click', (e) => { e.preventDefault(); $('#gl-ex').hidden = !$('#gl-ex').hidden; });
+    const pick = () => { BY = `${$('#gl-yr').value}-${String($('#gl-mon').value).padStart(2, '0')}`; show(); };
+    $('#gl-mon').addEventListener('change', pick); $('#gl-yr').addEventListener('change', pick);
+    const save = $('#gl-save');
+    save.addEventListener('click', () => U.busy(save, async () => {
+      const err = $('#gl-err');
+      if (!T || T < 1000) { err.textContent = 'Enter a target of at least $1,000.'; return; }
+      if (BY < cur) { err.textContent = 'Pick a month from this month on.'; return; }
+      try { const ng = await U.api('/api/goal?mode=' + mode, { body: { target: T, by: BY } }); draw(box, mode, ng, me); }
+      catch (e) { err.textContent = e.message; }
+    }));
+    const cancel = $('#gl-cancel');
+    if (cancel) cancel.addEventListener('click', () => { $('#gl-formbox').hidden = true; });
+    show();
   }
 
   function fanSvg(g, cw) {
@@ -71,7 +150,7 @@
 
   function card(g) {
     if (!g.set) {
-      return `<div class="row sb"><div><h2 class="h2">Goal</h2><div class="muted small">Set a target and when you want to reach it. Each month this card says how much to top up for an 80% chance.</div></div></div>${form(g)}`;
+      return `<div class="row sb"><div><h2 class="h2">Goal</h2><div class="muted small">Set a target and how long you give it. Each month this card says how much to top up for an 80% chance.</div></div></div>${form(g)}`;
     }
     const head = `<div class="row sb" style="flex-wrap:wrap;gap:8px"><div><h2 class="h2">Goal · ${kM(g.target)} by ${ym(g.by)}</h2>
       <div class="muted small">80% chance · from the pool backtest of today's ${g.members} members${g.history_from ? `, history since ${ym(g.history_from.slice(0, 7))}` : ''}</div></div>
@@ -122,18 +201,9 @@
     const fb = box.querySelector('#gl-fan');
     if (fb && fb.clientWidth && g.fan) fb.innerHTML = fanSvg(g, fb.clientWidth);
     const ed = box.querySelector('#gl-edit'), fbx = box.querySelector('#gl-formbox');
-    if (ed && fbx) ed.addEventListener('click', () => { fbx.hidden = !fbx.hidden; });
-    const cancel = box.querySelector('#gl-cancel');
-    if (cancel && fbx) cancel.addEventListener('click', () => { fbx.hidden = true; });
-    const save = box.querySelector('#gl-save');
-    if (save) save.addEventListener('click', () => U.busy(save, async () => {
-      const err = box.querySelector('#gl-err');
-      const t = +box.querySelector('#gl-t').value, by = box.querySelector('#gl-by').value;
-      if (!t || t < 1000) { err.textContent = 'Enter a target of at least $1,000.'; return; }
-      if (!by) { err.textContent = 'Pick the month to reach the target.'; return; }
-      try { const ng = await U.api('/api/goal?mode=' + mode, { body: { target: t, by } }); draw(box, mode, ng, me); }
-      catch (e) { err.textContent = e.message; }
-    }));
+    let bound = false;
+    if (ed && fbx) ed.addEventListener('click', () => { fbx.hidden = !fbx.hidden; if (!fbx.hidden && !bound) { bound = true; bindForm(box, mode, g, me); } });
+    if (!g.set) bindForm(box, mode, g, me);
     if (g.pending) setTimeout(() => { if (box.isConnected && box._req === me) V.goalCard(box, mode); }, 6000);
   }
 })();

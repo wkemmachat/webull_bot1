@@ -32,7 +32,7 @@ footer says what the rest of the year needs, whether Live followed its own backt
 bot), and the backtest's worst fall and bad year (1 in 10). The **normal range** is the backtest's own 10th–90th percentile
 over that many months. The year's verdict counts from 3 months in.
 
-Then **Goal**: type a target amount and the month to reach it. The card says how much to **top up this month** for an
+Then **Goal**: type a target (or pick $250k–$5M) and how long you give it (3/5/7/10 years, − / +, or an exact month); a preview shows the monthly top-up before you save. The card says how much to **top up this month** for an
 **80% chance**. It runs 2,000 possible paths from the pool backtest of today's members, using its weekly returns from the
 first day most of today's members had history, in 6-month blocks put together in new orders. The top-up is the smallest
 monthly amount at which 8 of 10 paths end at or above the target. The month's number is fixed the first time the month is

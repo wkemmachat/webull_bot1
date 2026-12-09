@@ -42,6 +42,7 @@ BLOCK = 26               # weeks per block (6 months)
 SEED = 20261209
 FAN_Q = (10, 20, 50, 80, 90)
 MIN_WEEKS = 260          # at least 5 years of weekly history to draw from
+EXTRA = 112              # paths run this many weeks past the goal (room for "a year or two later")
 _CACHE: dict = {}
 
 
@@ -68,8 +69,8 @@ def _months_between(a: str, b: str) -> int:
     return (int(b[:4]) - int(a[:4])) * 12 + int(b[5:7]) - int(a[5:7])
 
 
-def save(mode: str, target: float, by: str, today: date | None = None) -> dict:
-    """Set or change the goal: target in dollars, by = 'YYYY-MM' (the end of that month)."""
+def check(target: float, by: str, today: date | None = None) -> tuple[float, str, date]:
+    """Check a target and month; returns them cleaned up with today's date."""
     target = float(target)
     if not (1_000 <= target <= 1e10):
         raise ValueError("Enter a target between $1,000 and $10,000,000,000")
@@ -83,6 +84,13 @@ def save(mode: str, target: float, by: str, today: date | None = None) -> dict:
         raise ValueError("Pick a month from this month on")
     if _months_between(cur, by) > 600:
         raise ValueError("Pick a month within 50 years")
+    return target, by, today
+
+
+def save(mode: str, target: float, by: str, today: date | None = None) -> dict:
+    """Set or change the goal: target in dollars, by = 'YYYY-MM' (the end of that month)."""
+    target, by, today = check(target, by, today)
+    cur = _mk(today.year, today.month)
     g = db.get_state(_key(mode)) or {}
     changed = g.get("target") != target or g.get("by") != by
     g.update(target=target, by=by, conf=CONF)
@@ -96,6 +104,29 @@ def save(mode: str, target: float, by: str, today: date | None = None) -> dict:
         g["set_at"] = int(time.time())
     db.set_state(_key(mode), g)
     return g
+
+
+def preview(mode: str, target: float, by: str) -> dict:
+    """The top-up for an 80% chance for a target and month, before saving (the goal form)."""
+    target, by, today = check(target, by, datetime.now(TZ).date())
+    c = pool.cfg(mode)
+    members = list(c["members"])
+    if not members:
+        return {"error": "The pool has no members"}
+    bt = pool.backtest(members, pool.slot_pct(c), float(c["cap_pct"]), float(c["min_pct"]))
+    if not bt.get("ready"):
+        return {"pending": True}
+    if bt.get("error"):
+        return {"error": bt["error"]}
+    r, _frm = returns(bt)
+    if len(r) < 60:
+        return {"error": "Not enough backtest history for today's members"}
+    value = float(pool.view(mode)["total"] or 0)
+    weeks, tops, keys = schedule(today, by)
+    G = paths(r, weeks + EXTRA)                       # the same paths as the card, so the preview matches it
+    s = need(G, value, target, weeks, tops)
+    return {"target": target, "by": by, "suggest": s, "months_left": len(keys), "put_in": s * len(keys), "value": round(value, 2),
+            "chance_none": chance(G, value, target, weeks, tops, 0.0)}
 
 
 def clear(mode: str):
@@ -187,7 +218,7 @@ def schedule(today: date, by: str) -> tuple[int, list, list]:
 def compute(r: np.ndarray, value: float, target: float, by: str, today: date) -> dict:
     """Everything the card shows for a value and goal (no state)."""
     weeks, tops, keys = schedule(today, by)
-    G = paths(r, weeks + 112)
+    G = paths(r, weeks + EXTRA)
     c = need(G, value, target, weeks, tops)
     nxt = tops[1] if len(tops) > 1 else None
     out = {"suggest": c, "months_left": len(keys), "weeks": weeks, "chance_none": chance(G, value, target, weeks, tops, 0.0),
@@ -210,7 +241,7 @@ def compute(r: np.ndarray, value: float, target: float, by: str, today: date) ->
     for add in (12, 24):
         b2 = _add_months(by, add)
         w2, t2, _ = schedule(today, b2)
-        G2 = G if w2 <= G.shape[1] else paths(r, w2 + 8)
+        G2 = paths(r, w2 + EXTRA)                   # the paths that goal would use, so picking it shows the same number
         alts.append({"target": target, "by": b2, "suggest": need(G2, value, target, w2, t2)})
     for f in (0.75, 0.5):
         t = round(target * f, -3) if target >= 10_000 else round(target * f)
@@ -298,7 +329,7 @@ def view(mode: str, now: datetime | None = None, value: float | None = None, bt:
         if prev in months and months[prev].get("after") is None and months[prev].get("suggest") is not None:
             try:          # chance after last month: from today's value, as if top-ups had stayed at last month's suggestion
                 w, t, _ = schedule(today, g["by"])
-                months[prev]["after"] = chance(paths(r, w + 8), value, g["target"], w, t, months[prev]["suggest"])
+                months[prev]["after"] = chance(paths(r, w + EXTRA), value, g["target"], w, t, months[prev]["suggest"])
             except Exception as e:
                 log.warning("goal chance after: %s", e)
         months[cur] = snap = {"suggest": res["suggest"], "t": int(time.time()), "members": mk, "value": round(value, 2)}

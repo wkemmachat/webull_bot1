@@ -727,3 +727,21 @@ tr.dipz1, tr.dipz2 { box-shadow: none; }
   .gl-row > span:nth-child(2), .gl-row > span:nth-child(6) { display: none; }
   .gl-in input { min-width: 110px; }
 }
+.gl-form2 { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 18px; }
+.gl-lab { display: block; font-size: 12.5px; color: var(--muted); margin-bottom: 6px; }
+.gl-big-in { min-height: 46px; }
+.gl-big-in input { font-size: 20px; width: 100%; min-width: 0; }
+.gl-chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 6px; }
+.gl-chips button { font: inherit; font-size: 12.5px; padding: 4px 11px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; }
+.gl-chips button:hover { background: var(--hover); color: var(--text); }
+.gl-chips button.on { background: var(--ok-bg); color: var(--ok-fg); border-color: transparent; font-weight: 600; }
+.gl-step { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 8px; min-height: 46px; overflow: hidden; background: var(--panel); }
+.gl-step button { border: 0; background: transparent; width: 46px; align-self: stretch; font-size: 20px; color: var(--muted); cursor: pointer; }
+.gl-step button:hover { background: var(--hover); color: var(--text); }
+.gl-step span { flex: 1; text-align: center; font-size: 18px; font-weight: 600; }
+.gl-exact { display: flex; gap: 8px; margin-top: 8px; }
+.gl-exact select { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); }
+.gl-pv { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--panel2); border-radius: 10px; padding: 12px 14px; }
+.gl-pva { font-size: 20px; font-weight: 650; }
+@media (max-width: 760px) { .gl-form2 { grid-template-columns: 1fr; } }
+.gl-exact[hidden], #gl-formbox[hidden] { display: none; }

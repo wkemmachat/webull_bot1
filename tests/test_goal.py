@@ -128,3 +128,20 @@ def test_goal_api(clean):
         assert c.post("/api/goal?mode=paper", json={"clear": True}).json()["set"] is False
     finally:
         main.app.dependency_overrides.clear()
+
+
+def test_preview_matches_the_card_and_saves_nothing(clean, monkeypatch):
+    bt = _bt()
+    monkeypatch.setattr(goal.pool, "cfg", lambda mode: {"members": ["a", "b"], "cap_pct": 25, "min_pct": 2})
+    monkeypatch.setattr(goal.pool, "slot_pct", lambda c: 15)
+    monkeypatch.setattr(goal.pool, "backtest", lambda *a, **k: bt)
+    monkeypatch.setattr(goal.pool, "view", lambda mode: {"total": 41_519.0})
+    p = goal.preview(MODE, 1e6, "2031-12")
+    assert goal.get(MODE) is None and p["suggest"] > 0 and p["months_left"] >= 60
+    goal.save(MODE, 1e6, "2031-12")
+    v = goal.view(MODE)
+    assert v["suggest"] == p["suggest"] == v["this_month"]
+    alt = next(a for a in v["alts"] if a["by"] != "2031-12")         # an "other way" shows what that goal would show
+    assert goal.preview(MODE, alt["target"], alt["by"])["suggest"] == alt["suggest"]
+    with pytest.raises(ValueError):
+        goal.preview(MODE, 5, "2031-12")
