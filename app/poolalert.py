@@ -167,6 +167,11 @@ def month_check(mode, now=None, bt=None, send=True) -> dict:
         z = ((bt or {}).get("zone") or {})
         where = (f" Pool: {abs(z['depth']):.1f}% below its high ({ordinal(z['pct'])} percentile)." if z.get("pct") is not None else "")
         txt = f"📅 Monthly add · {local.strftime('%B')} ({MODE_LABEL.get(mode, mode)})\nToday is your day to add this month's savings to the pool.{where}"
+        try:
+            from . import goal
+            txt += goal.month_line(mode, bt)
+        except Exception as e:
+            log.warning("goal line: %s", e)
         if send and line_mode() == mode:
             notify.send("pool_month", txt)
         db.add_event("info", "pool", f"Monthly add reminder · {local.strftime('%B')}", txt)

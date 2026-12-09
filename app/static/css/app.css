@@ -698,3 +698,32 @@ tr.dipz1, tr.dipz2 { box-shadow: none; }
   .xr-tile b { font-size: 14.5px; }
   .wk-row { grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 0.7fr)); font-size: 12px; }
 }
+
+/* Dashboard: Goal (9 Dec 2026) */
+.gl-form { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+.gl-form label { display: flex; flex-direction: column; gap: 4px; }
+.gl-in { display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; min-height: 38px; background: var(--panel); }
+.gl-in input { border: 0; outline: 0; background: transparent; font-size: 15px; font-weight: 600; color: var(--text); min-width: 140px; font-family: inherit; }
+.gl-hero { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 12px; }
+.gl-big { background: var(--panel2); border-radius: 10px; padding: 14px 16px; }
+.gl-amt { font-size: 34px; font-weight: 650; line-height: 1.2; margin: 2px 0; }
+.gl-side { grid-template-columns: 1fr 1fr; }
+.gl-sec { border-top: 1px solid var(--line2); padding-top: 12px; }
+.gl-h3 { font-size: 13.5px; font-weight: 600; margin: 0 0 8px; }
+.gl-fan { width: 100%; height: auto; display: block; }
+.gl-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; }
+.gl-moves { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.gl-moves .xr-tile b { font-size: 15px; }
+.gl-alt { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line2); font-size: 13px; }
+.gl-alt:first-of-type { border-top: 0; }
+.gl-row { display: grid; grid-template-columns: minmax(0, 1.3fr) 64px 84px 84px 118px 70px 78px; gap: 8px; align-items: center;
+  padding: 7px 0; border-top: 1px solid var(--line2); font-size: 13px; }
+.gl-row > span:not(:first-child) { text-align: right; }
+.gl-h { border-top: 0; padding-top: 0; font-size: 11.5px; color: var(--dim); }
+@media (max-width: 760px) {
+  .gl-hero, .gl-two { grid-template-columns: 1fr; }
+  .gl-amt { font-size: 30px; }
+  .gl-row { grid-template-columns: minmax(0, 1fr) 62px 62px 78px 48px; font-size: 12px; }
+  .gl-row > span:nth-child(2), .gl-row > span:nth-child(6) { display: none; }
+  .gl-in input { min-width: 110px; }
+}

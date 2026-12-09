@@ -32,6 +32,17 @@ footer says what the rest of the year needs, whether Live followed its own backt
 bot), and the backtest's worst fall and bad year (1 in 10). The **normal range** is the backtest's own 10th–90th percentile
 over that many months. The year's verdict counts from 3 months in.
 
+Then **Goal**: type a target amount and the month to reach it. The card says how much to **top up this month** for an
+**80% chance**. It runs 2,000 possible paths from the pool backtest of today's members, using its weekly returns from the
+first day most of today's members had history, in 6-month blocks put together in new orders. The top-up is the smallest
+monthly amount at which 8 of 10 paths end at or above the target. The month's number is fixed the first time the month is
+seen (and goes out on LINE with the monthly add reminder). It is worked out again only when the lineup or the goal changes,
+and the change is logged. The card also shows the possible paths with that top-up, what next month's top-up becomes after
+a flat, +10%, −10% or −10%-then−5% month (a bad month is spread over the months left, never one lump, and it never asks you
+to take money out), other ways to an 80% chance (a year or two later, 75% or 50% of the target) and **Your top-ups**: each
+month's suggestion against what you gave the bot that month (Money page: Webull → bot, less bot → Webull; moves inside the
+bot do not count), the difference, the value and the chance after.
+
 Below: **Real vs backtest** (the real return since the start against the backtest's usual range, drawn from the day the pool
 started), **Members now** (in a trade · buys at the next open · waiting for money · money coming back; members with no signal
 as chips), **Pool backtest · today's members** (value from 100 on a log scale for 5Y / 10Y / since the start, the

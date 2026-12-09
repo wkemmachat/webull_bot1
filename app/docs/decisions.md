@@ -1,6 +1,15 @@
 <!--{"title": "Design decisions", "group": "Help"}-->
 # Design decisions (October 2026)
 
+- **Goal card** (9 Dec 2026, your design): you set a target and a month; each month the bot gives the top-up for an 80%
+  chance. Paths are a block bootstrap (26-week blocks, 2,000 paths, fixed seed) of the pool backtest of today's members,
+  from the first day 80% of them had history (about Nov 2011 for the 18 Live members), because earlier years had too few
+  members and the last 10 years alone are the boom the strategies were picked on. The end value is linear in the top-up,
+  so each path's needed top-up is exact and the suggestion is the 80th percentile of them (checked against a week-by-week
+  walk of every path). The number is fixed for the month and worked out again on a lineup or goal change (logged); a bad
+  month is spread over the months left (no lump, no withdrawals). Tracking reads the money you give the bot (to_bot less
+  to_webull). Research basis: Monte Carlo probability of success (with how close the paths get), fan charts with frequency
+  wording, block bootstrap to keep bad stretches whole, and value averaging with its cash problem softened by spreading.
 - **Expected vs real: from the backtest only** (9 Dec 2026, your choice): the hand-set plan (+15% to +30% a year, from
   the Reality check's research on live results) and the "fall of up to 50%" line are gone from the card, because no data of
   the bot supports them. Expected is now the pool backtest of today's members: its typical year (middle 12 months since its

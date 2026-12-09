@@ -495,6 +495,27 @@ def pool_get(mode: str = "paper", u=Depends(user)):
     return pool.view(mode_of(mode))
 
 
+@app.get("/api/goal")
+async def goal_get(mode: str = "paper", u=Depends(user)):
+    """The Goal card: target and date, this month's top-up for an 80% chance, paths, moves, other ways, the log."""
+    from . import goal
+    return await asyncio.to_thread(goal.view, mode_of(mode))
+
+
+@app.post("/api/goal")
+async def goal_set(body: dict, mode: str = "paper", u=Depends(user)):
+    from . import goal
+    m = mode_of(mode)
+    if body.get("clear"):
+        goal.clear(m)
+    else:
+        try:
+            goal.save(m, float(body.get("target") or 0), str(body.get("by") or ""))
+        except (TypeError, ValueError) as e:
+            raise HTTPException(400, str(e))
+    return await asyncio.to_thread(goal.view, m)
+
+
 @app.get("/api/pool/track")
 async def pool_track(mode: str = "paper", u=Depends(user)):
     """Live vs backtest per member (same days) and whether each member's edge is still there (Money page)."""

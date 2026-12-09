@@ -682,6 +682,7 @@
         ${nextCard(d)}
       </div>
       ${planCard(ds)}
+      <section class="card col" style="gap:12px" id="goal"><h2 class="h2">Goal</h2><div class="muted small"><span class="spin"></span> Loading…</div></section>
       <section class="card col" style="gap:10px" id="rvb"><div><h2 class="h2">Real vs backtest</h2><div class="muted small">The real return (time-weighted, so adding money does not move it) against where today's mix usually was in its backtest, counted from the day the pool started</div></div>
         ${chartSvg(ds, mode)}
         <div class="row small muted" style="gap:18px;flex-wrap:wrap"><span class="row" style="gap:6px"><i style="width:16px;height:3px;background:var(--accent);display:inline-block"></i>Real</span>
@@ -701,6 +702,8 @@
     if (oldPnl && oldPnl.firstChild) { el.querySelector('#pnlx').replaceWith(oldPnl); V.renderPnl(oldPnl); } else V.renderPnl(el.querySelector('#pnlx'));
     el.querySelector('#add').onclick = () => V.fundDialog('in', load);
     btBind(el, ds, pv, mode, btState);
+    const gb = el.querySelector('#goal');
+    if (gb && V.goalCard) V.goalCard(gb, mode);
     const xrDraw = () => {                                          // redraw at the card's real width: labels at their real size
       const xc = el.querySelector('#xr-chart');
       if (xc && ds.plan && basisOf(ds.plan) && xc.clientWidth) xc.innerHTML = planChart(ds.plan, xc.clientWidth);
