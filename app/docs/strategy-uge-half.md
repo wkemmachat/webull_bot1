@@ -19,7 +19,7 @@ and the halves are set back to equal on the first trading day of each year. Both
 - **Size:** 100% UGE when both halves are in, about 50% when one is (each half grows with what it holds during the year).
 - Orders at the next open, like the bot's other strategies.
 
-Added on 12 Dec 2026 **with no money** and **not in the pool**, LINE on. Like every strategy, you add it to the pool in
+Added on 12 Dec 2026 **with no money** and **not in the pool**. LINE follows the Automatic setting: off until it joins the pool or holds money. Like every strategy, you add it to the pool in
 Money → Strategy pool. **Before it trades Live, run a Webull test trade of UGE** (Go-live checklist). UGE is small (about
 $8.5M in the fund, about $1.3M traded a day): keep amounts small.
 

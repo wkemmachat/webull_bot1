@@ -201,6 +201,7 @@ def test_cautious_numbers_watch_shows_both_behind_switches():
 def test_view_switches_to_cautious_and_back_with_a_log(clean, monkeypatch):
     tz = goal.TZ
     goal.save(MODE, 1e6, "2031-12", today=date(2026, 12, 9))
+    goal.set_plan(MODE, "backtest")                      # the cautious switch belongs to the backtest plan
     bt = _bt()
     state = {"s": {"state": "ok", "believed": 0.0, "flagged": [], "streak": 0}}
     monkeypatch.setattr(goal, "strategy_check", lambda *a, **k: state["s"])
@@ -222,3 +223,103 @@ def test_month_line_says_before_and_after(clean, monkeypatch):
         "basis": "cautious", "before": 3070.0, "check": {"streak": 14, "flagged": [{"name": "QLD · split", "flag": "Faded"}]}, "log": [{"now": True}]})
     t = goal.month_line(MODE)
     assert "$6,430 this month (was $3,070)" in t and "14 weeks" in t and "QLD Faded" in t
+
+
+# ------------------------------------------------------------------------------------------------ realistic plan (12 Dec 2026)
+def test_evidence_uses_the_research_factors_the_default_and_the_lower_average():
+    ev = goal.evidence(["rom_split_2c", "uwm_a3_r3", "nosuch"], {"rom_split_2c": 0.05, "uwm_a3_r3": 0.30, "nosuch": 0.05})
+    f = {x["id"]: x["factor"] for x in ev["rows"]}
+    assert f == {"rom_split_2c": 0.84, "uwm_a3_r3": 0.10, "nosuch": 0.5}
+    assert ev["equal"] == pytest.approx((0.84 + 0.10 + 0.5) / 3)
+    assert ev["money"] == pytest.approx((0.05 * 0.84 + 0.30 * 0.10 + 0.05 * 0.5) / 0.40)
+    assert ev["which"] == "money" and ev["factor"] == pytest.approx(max(ev["money"], goal.FACTOR_MIN))
+    assert ev["rows"][0]["id"] == "rom_split_2c" and ev["rows"][-1]["kind"] == "walk-forward"
+    eq = goal.evidence(["rom_split_2c", "uwm_a3_r3"], {"rom_split_2c": 0.5, "uwm_a3_r3": 0.0})
+    assert eq["which"] == "equal" and eq["factor"] == pytest.approx(0.47)          # the plain average is the lower one
+
+
+def test_every_live_member_has_its_evidence():
+    live18 = ["usd_trend_split", "qld_split_2c", "rom_split_2c", "rxl_ichi_calm", "cweb_trend_crash", "qpux_safe", "ram_mom_calm",
+              "uwm_a3_r3", "tsxu_2plus", "chau_s4", "magx_s1p_s2pp", "bib_blend_v", "aibu_s2pp", "uraa_s1pp", "indl_s1pp",
+              "brzu_s1p", "usd_s1s", "usd_s1plus"]
+    ev = goal.evidence(live18)
+    assert all(x["note"] and x["kind"] in ("walk-forward", "planning figure", "default") for x in ev["rows"])
+    assert ev["equal"] == pytest.approx(0.607, abs=0.001)
+
+
+def test_plan_rate_caps_the_first_year_brakes_when_behind_then_blends_live():
+    r = R
+    bt = goal.cagr(r)
+    ev = {"factor": 1.0}                                              # backtest about 37% a year
+    p = goal.plan_rate(r, ev, {"pool_weeks": 3})
+    assert p["stage"] == "cap" and p["capped"] and p["rate"] == pytest.approx(goal.PLAN_CAP)
+    low = goal.plan_rate(r, {"factor": 0.5}, {"pool_weeks": 3})
+    assert low["rate"] == pytest.approx(bt * 0.5) and not low["capped"]
+    br = goal.plan_rate(r, ev, {"pool_weeks": 40, "state": "behind", "believed": 0.10})
+    assert br["rate"] == pytest.approx(1.30 / 1.10 - 1) and br["braked"] == 0.10
+    lv = goal.plan_rate(r, ev, {"pool_weeks": 60, "weeks": 52, "short": 0.20})
+    t = 52 / 78
+    assert lv["stage"] == "live" and lv["t"] == pytest.approx(t)
+    assert lv["rate"] == pytest.approx(min(bt * (1 - t) + ((1 + bt) / 1.20 - 1) * t, bt))
+    hot = goal.plan_rate(r, {"factor": 1.0}, {"pool_weeks": 60, "weeks": 52, "short": -0.5})   # live far ahead: never above backtest
+    assert hot["rate"] == pytest.approx(bt)
+    assert goal.cagr(goal.plan_returns(r, p)) == pytest.approx(0.30, abs=1e-6)     # the paths' long-run return is the plan
+
+
+def test_view_plans_on_realistic_and_logs_a_plan_change(clean):
+    tz = goal.TZ
+    goal.save(MODE, 1e6, "2031-12", today=date(2026, 12, 9))
+    bt = _bt() | {"use": {"a": 0.2, "b": 0.3}}
+    v1 = goal.view(MODE, now=datetime(2026, 12, 9, 10, tzinfo=tz), value=41_519.0, bt=bt, members=["a", "b"])
+    assert v1["basis"] == "realistic" and v1["plan_name"] == "realistic" and v1["this_month"] > v1["before"]
+    assert v1["plan"]["rate"] == pytest.approx(min(goal.cagr(R) * 0.5, 0.30)) and v1["evidence"]["factor"] == 0.5
+    assert v1["on_track"]["state"] == "first"
+    t = v1["track"]
+    assert len(t["mid"]) == len(t["months"]) == len(t["lo"]) == len(t["none"]) and t["months"][0] == "2026-12"
+    assert t["months"][-1] == "2032-01" and t["lo"][-1] < t["mid"][-1] < t["hi"][-1] and t["none"][-1] < t["mid"][-1]
+    goal.set_plan(MODE, "backtest")
+    v2 = goal.view(MODE, now=datetime(2026, 12, 10, 10, tzinfo=tz), value=41_519.0, bt=bt, members=["a", "b"])
+    assert v2["basis"] == "backtest" and v2["this_month"] == v1["before"]
+    assert any("Plan changed to the backtest" in e["note"] for e in v2["events"])
+    goal.set_plan(MODE, "realistic")
+    v3 = goal.view(MODE, now=datetime(2026, 12, 11, 10, tzinfo=tz), value=41_519.0, bt=bt, members=["a", "b"])
+    assert v3["this_month"] == v1["this_month"] and any("Plan changed to realistic" in e["note"] for e in v3["events"])
+    exp = goal.get(MODE)["months"]["2026-12"]["expect"]
+    assert exp[0] < exp[1] < exp[2]
+    v4 = goal.view(MODE, now=datetime(2027, 1, 2, 10, tzinfo=tz), value=exp[0] - 1, bt=bt, members=["a", "b"])
+    assert v4["on_track"]["state"] == "behind"
+    v5 = goal.view(MODE, now=datetime(2027, 1, 3, 10, tzinfo=tz), value=exp[1], bt=bt, members=["a", "b"])
+    assert v5["on_track"]["state"] == "on"
+    with pytest.raises(ValueError):
+        goal.set_plan(MODE, "hopeful")
+
+
+def test_plan_api_and_line_text(clean, monkeypatch):
+    from fastapi.testclient import TestClient
+    from app import main
+    main.app.dependency_overrides[main.user] = lambda: {"id": 1}
+    try:
+        c = TestClient(main.app)
+        assert c.post("/api/goal/plan?mode=paper", json={"plan": "backtest"}).status_code == 400      # no goal yet
+        c.post("/api/goal?mode=paper", json={"target": 1000000, "by": "2031-12"})
+        assert c.post("/api/goal/plan?mode=paper", json={"plan": "nope"}).status_code == 400
+        assert c.post("/api/goal/plan?mode=paper", json={"plan": "backtest"}).status_code == 200
+        assert goal.plan_of(MODE) == "backtest"
+    finally:
+        main.app.dependency_overrides.clear()
+    monkeypatch.setattr(goal, "view", lambda mode, bt=None: {"set": True, "target": 1e6, "by": "2031-12", "this_month": 9000.0,
+        "basis": "realistic", "plan": {"rate": 0.30, "backtest": 0.66}, "log": [{"now": True}]})
+    assert "Realistic plan: 30% a year (backtest 66%)" in goal.month_line(MODE)
+
+
+def test_pool_backtest_money_use_per_member():
+    import pandas as pd
+    days = pd.bdate_range("2020-01-01", periods=300)
+    R2 = pd.DataFrame({"a": 0.001, "b": 0.0}, index=days)
+    X = pd.DataFrame({"a": 1.0, "b": 0.0}, index=days)
+    X.iloc[100:200, 1] = 1.0
+    det = {}
+    pool.simulate(R2, X, X.notna(), {"a": "g1", "b": "g2"}, 0.25, 0.5, 0.02, detail=det)
+    u = det["use"]
+    assert list(u.columns) == ["a", "b"] and (u["a"].iloc[5:] > 0.2).all() and u["b"].iloc[:99].max() == 0 and u["b"].iloc[150] > 0.2
+    assert (u.sum(axis=1) - det["work"]).abs().max() < 1e-9

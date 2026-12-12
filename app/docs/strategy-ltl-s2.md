@@ -18,7 +18,7 @@ after four rounds. The signals come from XLC; LTL's own prices are too thin.
 - About one round trip a year. Orders at the next open, like the bot's other strategies.
 - The research's optional volatility cap (also out while XLC's volatility is above 32.5%) is **not** used (your choice).
 
-Added on 12 Dec 2026 **with no money** and **not in the pool**, LINE on. Like every strategy, you add it to the pool in
+Added on 12 Dec 2026 **with no money** and **not in the pool**. LINE follows the Automatic setting: off until it joins the pool or holds money. Like every strategy, you add it to the pool in
 Money → Strategy pool. **Before it trades Live, run a Webull test trade of LTL** (Go-live checklist): it also checks that
 Webull Thailand offers it. LTL is very thin (about $0.09M on a typical day): keep orders around $10,000 or less.
 

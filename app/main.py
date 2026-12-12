@@ -516,6 +516,18 @@ async def goal_set(body: dict, mode: str = "paper", u=Depends(user)):
     return await asyncio.to_thread(goal.view, m)
 
 
+@app.post("/api/goal/plan")
+async def goal_plan(body: dict, mode: str = "paper", u=Depends(user)):
+    """Plan on the realistic return (default) or the pool backtest."""
+    from . import goal
+    m = mode_of(mode)
+    try:
+        goal.set_plan(m, str(body.get("plan") or ""))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return await asyncio.to_thread(goal.view, m)
+
+
 @app.post("/api/goal/preview")
 async def goal_preview(body: dict, mode: str = "paper", u=Depends(user)):
     """The monthly top-up for a target and month before saving (the goal form)."""

@@ -36,14 +36,30 @@ Then **Goal**: type a target (or pick $250k–$5M) and how long you give it (3/5
 **80% chance**. It runs 2,000 possible paths from the pool backtest of today's members, using its weekly returns from the
 first day most of today's members had history, in 6-month blocks put together in new orders. The top-up is the smallest
 monthly amount at which 8 of 10 paths end at or above the target. The month's number is fixed the first time the month is
-seen (and goes out on LINE with the monthly add reminder). It is worked out again only when the lineup or the goal changes,
-and the change is logged. The card also shows the possible paths with that top-up, what next month's top-up becomes after
-a flat, +10%, −10% or −10%-then−5% month (a bad month is spread over the months left, never one lump, and it never asks you
-to take money out), other ways to an 80% chance (a year or two later, 75% or 50% of the target) and **Your top-ups**: each
-month's suggestion against what you gave the bot that month (Money page: Webull → bot, less bot → Webull; moves inside the
-bot do not count), the difference, the value, which number it was based on and the chance after.
+seen (and goes out on LINE with the monthly add reminder). It is worked out again only when the lineup, the goal or the
+plan changes, and the change is logged.
 
-The Goal card also checks the strategies: live against its own backtest over the same weeks (weekly reports, today's
+**Plan on: Realistic (default) or Backtest.** The backtest was picked on the same years it is tested on, so the realistic
+plan lowers it by evidence. Each strategy has an evidence factor from its research: walk-forward (rules picked on past
+years only) ÷ the same rules picked with hindsight over the same years; else the research's own planning figure ÷ its
+backtest; else 0.5. The pool's factor is the lower of the members' plain average and their average weighted by money use
+in the pool backtest. Plan = pool backtest × factor, at most **30% a year until the pool has run a year Live**; in that year
+a Behind strategy check lowers it further. After a year the cap comes off and Live counts: plan = evidence × (1 − t) +
+Live × t, t = weeks ÷ (weeks + 26). It is never above the backtest. The paths keep the backtest's real weeks, each lowered
+so the long-run return is the plan. **How the plan is worked out** shows each step, and **Evidence by member** each
+factor, its money use and where it comes from. Adding or removing a member works it all out again (a member without
+research evidence gets 0.5); the one-year clock belongs to the pool and does not restart.
+
+**On track?** draws the plan's middle path and its 8-in-10 range from now to the goal month with this month's top-up, what
+you have at each month end, the middle path with no top-ups and the target. **vs plan path** compares today's value (less
+this month's top-ups) with where last month's plan put it: under its 10th percentile is Behind, over its 90th Ahead.
+The card also shows what next month's top-up becomes after a flat, +10%, −10% or −10%-then−5% month (a bad month is spread
+over the months left, never one lump, and it never asks you to take money out), other ways to an 80% chance with the same
+plan (a year or two later, 75% or 50% of the target) and **Your top-ups**: each month's suggestion against what you gave
+the bot that month (Money page: Webull → bot, less bot → Webull; moves inside the bot do not count), the difference, the
+value, the plan it used and the chance after.
+
+The Goal card also checks the strategies (with the Backtest plan; with Realistic it feeds the steps above): live against its own backtest over the same weeks (weekly reports, today's
 members only), from 13 weeks on. Only a shortfall counts, and only part of it: believed = shortfall × weeks ÷ (weeks + 26),
 half at 6 months, because a short record is mostly luck. **Watch** (live below the normal range now, or a member holding
 money is Faded or Behind): the backtest number stays and the cautious one (the same paths with returns lowered by the

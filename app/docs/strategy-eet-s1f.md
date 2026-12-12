@@ -21,7 +21,7 @@ first. It holds EET only while **the dollar is weak, credit is healthy and emerg
 - **Slow sell:** otherwise, sell after **3 closes in a row** with any check off.
 - About 6 order days a year. Every check is read at the US close; orders go out at the next open.
 
-Added on 12 Dec 2026 **with no money** and **not in the pool**, LINE on. Like every strategy, you add it to the pool (or take it
+Added on 12 Dec 2026 **with no money** and **not in the pool**. LINE follows the Automatic setting: off until it joins the pool or holds money. Like every strategy, you add it to the pool (or take it
 out) in Money → Strategy pool; until then, in a mode whose pool is on, it shows its signals but does not buy. **Before it
 trades Live, run a Webull test trade of EET** (Go-live checklist): the pool waits for one, and it checks that Webull
 Thailand lets you buy it. EET is thin (about $0.46M a day, a bid-ask gap of

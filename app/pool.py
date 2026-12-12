@@ -713,7 +713,7 @@ def simulate(R: pd.DataFrame, X: pd.DataFrame, avail: pd.DataFrame, groups: dict
     return), money given when its trade starts (min of slot × total, free cash, group room; shared when short; skipped
     under the smallest trade), riding with its profit or loss, back to the pool when it holds nothing. Returns the daily
     value and the share of money idle. With `detail` (a dict) it also fills, per day: work (share of the money in trades),
-    npos (members in a trade) and navail (members with backtest history that day)."""
+    npos (members in a trade), navail (members with backtest history that day) and use (each member's share of the money)."""
     days = R.index
     cols = list(R.columns)
     n = len(cols)
@@ -723,7 +723,7 @@ def simulate(R: pd.DataFrame, X: pd.DataFrame, avail: pd.DataFrame, groups: dict
     g = np.array([groups[c] for c in cols])
     held = np.zeros(n)
     total = C
-    vals, idle_, npos_ = [], [], []
+    vals, idle_, npos_, use_ = [], [], [], []
     for i in range(len(days)):
         act = (involved[i] > 0) & av[i]
         keep = act & (held > 0)
@@ -749,12 +749,14 @@ def simulate(R: pd.DataFrame, X: pd.DataFrame, avail: pd.DataFrame, groups: dict
         idle_.append(1 - (alloc * involved[i]).sum() / total if total > 0 else 1)
         if detail is not None:
             npos_.append(int(((alloc > 0) & (involved[i] > 0)).sum()))
+            use_.append(alloc * (involved[i] > 0) / total if total > 0 else np.zeros(n))
         total = total + pnl.sum()
         vals.append(total)
     if detail is not None:
         detail["work"] = pd.Series(1 - np.array(idle_), index=days)
         detail["npos"] = pd.Series(npos_, index=days)
         detail["navail"] = pd.Series(av.sum(axis=1), index=days)
+        detail["use"] = pd.DataFrame(np.array(use_).reshape(len(days), n), index=days, columns=cols)
     return pd.Series(vals, index=days), float(np.mean(idle_))
 
 
@@ -1014,6 +1016,14 @@ def _bt_work(key, sids, slot_pct_, cap_pct, min_pct, job):
         except Exception as e:
             log.warning("money at work history: %s", e)
             work = None
+        use = {}
+        try:                       # each member's average share of the pool's money (Goal card: evidence weighted by money use)
+            u = det["use"]
+            if work and work.get("from"):
+                u = u[u.index >= pd.Timestamp(work["from"])]
+            use = {sid: round(float(u[sid].mean()), 4) for sid in sids}
+        except Exception as e:
+            log.warning("money use: %s", e)
         health = {}
         for sid in sids:
             try:
@@ -1032,7 +1042,7 @@ def _bt_work(key, sids, slot_pct_, cap_pct, min_pct, job):
                "all": _stats(v), "fixed": {k: _stats(each, y) for k, y in (("10Y", 10),)} | {"all": _stats(each)},
                "curve": [[int(t.timestamp()), round(float(x), 2)] for t, x in v.resample("ME").last().items()],
                "ranges": ranges(v), "weekly": weekly(v, pct), "zone": zones(v, pct), "daily": daily(v, pct),
-               "work": work, "health": health,
+               "work": work, "health": health, "use": use,
                "daily_tail": [[str(t.date()), round(float(x), 4)] for t, x in v.iloc[-400:].items()],
                "note": "Each member's own backtest (Webull's fee, cash 0%), run through the pool's rules from $100,000. Members join "
                        "when their history starts; several use modelled ETF history before listing. Plan lower: the strategies were "

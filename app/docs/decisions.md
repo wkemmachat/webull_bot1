@@ -1,6 +1,19 @@
 <!--{"title": "Design decisions", "group": "Help"}-->
 # Design decisions (October 2026)
 
+- **Goal: realistic plan and an "On track?" chart** (12 Dec 2026, your choices): the backtest top-up planned on about 66% a
+  year, which the reality check said was too hopeful. Each strategy now carries an evidence factor (expected.json
+  "evidence"): its research's walk-forward ÷ the same rules picked with hindsight over the same years (13 of the 18 Live
+  members); else the research's own planning figure ÷ its backtest (3); else 0.5 (2). Factors run from ROM 0.84 to UWM 0.10
+  and QPUX 0.15; plain average 0.61. The pool uses the lower of the plain average and the average weighted by each member's
+  money use in the pool backtest (your choice: the more conservative). Plan = pool backtest × factor, at most 30% a year
+  until the pool has a year of Live weekly reports (your choice), lowered further in that year when the strategy check is
+  Behind; from then on Live counts by weeks ÷ (weeks + 26). Never above the backtest. Paths are the backtest's weeks
+  lowered to the plan's return, so the ups and downs stay real. Realistic is the default; Backtest stays as a choice on the
+  card. Changing the lineup works the plan out again (a new member without research evidence gets 0.5); the one-year clock
+  belongs to the pool and does not restart. The paths chart became "On track?": the plan's middle path and 8-in-10 range
+  to the goal month, what you have each month, no top-ups and the target; "vs plan path" compares today's value (less this
+  month's top-ups) with last month's range for now.
 - **UGE Half in each and LTL Strategy 2 added** (12 Dec 2026, UGE research rounds 1–3 and LTL rounds 1–4, your request): two new
   types. `staples_half` ([page](#/docs/strategy-uge-half)): half Strategy 1+ (SPY SMA50 > SMA250, XLP 60-day volatility < 20%),
   half Strategy 2+ (SMA50 > SMA200, calm, LQD ÷ IEF credit band ±0.5% around its SMA150), each buying XLP RSI(2) < 15 dips
@@ -9,7 +22,7 @@
   volatility at or below its 90th percentile of a year); the optional volatility cap left out. Both funds changed index in
   March 2023, so their backtests use 2 × XLP / 2 × XLC before that. Bot backtests match the research within about a point
   (UGE 10 years 15.8% / −27.1%; LTL 5 years 24.7% / −24.1%). New exposure groups: Consumer staples, Communication services.
-  Added with no money and not in the pool; LINE on.
+  Added with no money and not in the pool; LINE follows the Automatic setting (off until in the pool or holding money).
 - **Quote blow-out guard; truer trading cost** (12 Dec 2026, your request: "make sure we get a better price both buy and
   sell"): a lot that meets a bid-ask gap above 3% (Execution setting) waits a minute and looks again, up to 5 times. Thin
   ETFs' blow-outs last seconds (LTL 22.41 / 23.87 → 23.10 / 23.15 three seconds later; UGE 21.15 / 22.21 → 21.87 / 21.92 a
@@ -24,7 +37,8 @@
   calm check sells at the next open, otherwise 3 closes in a row with a check off. New in the bot: the dollar index (Yahoo
   DX-Y.NYB) and an Emerging markets exposure group. Bot backtest 10 years 18.5% / −28.5%, since May 2004 19.0% / −30.8%
   (EET modelled as 2 × EEM before Jun 2009); planned on the research's 30-year figure 14.6% / −54.7%. Added with no money and
-  not in the pool, treated like every other strategy; LINE on.
+  not in the pool, treated like every other strategy; LINE follows the Automatic setting (off until in the pool or holding
+  money).
 - **Goal: strategy check and cautious top-up** (9 Dec 2026, your choices): the backtest top-up assumes the strategies keep
   their history. From 13 weeks of weekly reports, live is compared with its own backtest for today's members only (a
   replaced member's shortfall goes with it); only shortfalls count, believed by weeks ÷ (weeks + 26) (half at 6 months:

@@ -406,6 +406,12 @@
     "maxdd": -36.6,
     "sharpe": 1.53,
     "bench": "USD · SMH trend + SMH IBS-dip on the same prices: 73.1% a year, worst fall −37.5%; since 2006 the split 51.7% / −37.2% vs 42.3% / −50.8%; USD held 46.8% / −77.9%"
+   },
+   "evidence": {
+    "factor": 0.74,
+    "kind": "walk-forward",
+    "note": "USD walk-forward 73.4% vs 99.7% with hindsight over 10 years (round-3 audit).",
+    "reviewed": "2026-12-12"
    }
   },
   "qld_split_2c": {
@@ -424,6 +430,12 @@
     "cagr": 50.5,
     "maxdd": -24.5,
     "bench": "Split 2C without the hedge 49.1% / −24.2%; Strategy 2H 50.3% / −22.8%; since 2007 Split 2C + hedge 43.9% / −24.5%; QLD held 30.3% / −63.7%"
+   },
+   "evidence": {
+    "factor": 0.72,
+    "kind": "walk-forward",
+    "note": "QLD walk-forward 32.6% vs 45.5% with hindsight over 10 years (round-3 audit).",
+    "reviewed": "2026-12-12"
    }
   },
   "rom_split_2c": {
@@ -442,6 +454,12 @@
     "cagr": 64.6,
     "maxdd": -31.3,
     "bench": "Three-way without the hedge 57.4% / −29.1%; old Split 2C 59.4% / −31.2%; since 2006 Strategy 3 45.8% / −32.1%; fee 0.25% 57.0%; a day late 46.2%; ROM held 33.3% / −67.6%"
+   },
+   "evidence": {
+    "factor": 0.84,
+    "kind": "walk-forward",
+    "note": "Rules picked on past years only kept 84% of the same rules' hindsight return over 10 years (round-3 audit: 42.7% vs 50.9%).",
+    "reviewed": "2026-12-12"
    }
   },
   "sso_macd_calm": {
@@ -478,6 +496,12 @@
     "cagr": 26.6,
     "maxdd": -30.0,
     "bench": "RXL · Calm guard + dips on the same prices: 18.6% a year, worst fall −34.6%; since 2007 25.2% / −32.8% vs 18.5% / −56.6%; RXL held 17.3% / −51.0%"
+   },
+   "evidence": {
+    "factor": 0.65,
+    "kind": "walk-forward",
+    "note": "Newer RXL research: walk-forward 14–19% a year vs Ichimoku with hindsight 25.2% since 2007 (the older 10-year audit kept 47%).",
+    "reviewed": "2026-12-12"
    }
   },
   "cweb_trend_crash": {
@@ -496,6 +520,12 @@
     "cagr": 45.1,
     "maxdd": -19.7,
     "bench": "CWEB held −23.1% a year, worst fall −98.7%; Pick 4+ before 40.4% / −23.0%; Oct 2013 – Nov 2016 (not used for picking) 41.3% / −18.0%; every order a day late 11.9% / −63.5% (bot)"
+   },
+   "evidence": {
+    "factor": 0.5,
+    "kind": "planning figure",
+    "note": "No clean walk-forward. The research advises planning on 20–25% a year, not the backtest's 45%.",
+    "reviewed": "2026-12-12"
    }
   },
   "qpux_safe": {
@@ -515,6 +545,12 @@
     "cagr": 97.0,
     "maxdd": -22.0,
     "bench": "QPUX held −67% a year, worst fall −99.8%; round-3 pick 94% / −26%; Safe a day late 59% / −28%; real QPUX only (Aug 2025 – Nov 2026) +81% against −95% held"
+   },
+   "evidence": {
+    "factor": 0.15,
+    "kind": "planning figure",
+    "note": "Under 5 years of history. The research's planning figure 15% a year vs its backtest 97%.",
+    "reviewed": "2026-12-12"
    }
   },
   "ram_mom_calm": {
@@ -534,6 +570,12 @@
     "cagr": 78.5,
     "maxdd": -52.8,
     "bench": "RAM rebuilt with Korean stocks: since Feb 2003 43.5% / −52.8% (A 26.7% / −78.7%); 2003–13 27.8% / −43.3%; on a 2x built from US memory stocks 10Y 63.7% / −58.8%; every order a day late since 2003 21.9%; since RAM listed −11.0% (A −14.9%)"
+   },
+   "evidence": {
+    "factor": 0.75,
+    "kind": "walk-forward",
+    "note": "Walk-forward 2008–2026 39.5% a year vs A2 with hindsight 52.9% over the same years (round 3).",
+    "reviewed": "2026-12-12"
    }
   },
   "uwm_a3_r3": {
@@ -552,6 +594,12 @@
     "cagr": 28.6,
     "maxdd": -30.1,
     "bench": "A3+R3 research rebuild 26.9% / −33.4%; since 2007 R4 24.4% / −39.5%; R3-heavy 10/90 32.0% / −29.7%; UWM held 7.6% / −71.0%"
+   },
+   "evidence": {
+    "factor": 0.1,
+    "kind": "walk-forward",
+    "note": "Walk-forward (rules re-picked each year on the past) made −1% to +5% a year over 10 years: no better than holding UWM.",
+    "reviewed": "2026-12-12"
    }
   },
   "tsxu_2plus": {
@@ -571,6 +619,12 @@
     "cagr": 103.1,
     "maxdd": -44.0,
     "bench": "Since Oct 2013 75.7% / −44.0%; Strategy 1 (no dips) 64.3% / −39.4%; fee 0.25% 89.7% / −45.3%; every order a day late 14.0% / −69.0%; on USD 111.0% / −40.1%; the research advises planning on 50–60% a year with a −47% fall"
+   },
+   "evidence": {
+    "factor": 0.69,
+    "kind": "walk-forward",
+    "note": "Walk-forward 60.0% a year vs the same pick with hindsight 86.9%, 2017–2026.",
+    "reviewed": "2026-12-12"
    }
   },
   "chau_s4": {
@@ -589,6 +643,12 @@
     "cagr": 15.7,
     "maxdd": -19.7,
     "bench": "Research total +328.3% / −19.7% (plain share-and-cash account +323.1% / −19.9%); at 0.30% a side +214%; every order a day late +225% / −20.2%; S4 before +291.2% / −23.2%; CHAU held −10.5% total / −79%"
+   },
+   "evidence": {
+    "factor": 0.5,
+    "kind": "default",
+    "note": "No honest test (no walk-forward or holdout): the default.",
+    "reviewed": "2026-12-12"
    }
   },
   "magx_s1p_s2pp": {
@@ -608,6 +668,12 @@
     "cagr": 59.6,
     "maxdd": -28.1,
     "bench": "Holdout Oct 2007 – Sep 2013 38.6% / −39.3%; every order a day late 34.6% / −36.3%; S1+ 54.5% / −27.5%; S2++ 63.8% / −29.8%; MAGX held 51.9% / −80.1%; walk-forward 30–45% a year with 40–50% falls"
+   },
+   "evidence": {
+    "factor": 0.62,
+    "kind": "walk-forward",
+    "note": "Walk-forward 2017–2026: trend pool 29.1% vs S1+ 54.2%, dip pool 42.3% vs S2+ 60.8% with hindsight (round 2).",
+    "reviewed": "2026-12-12"
    }
   },
   "bib_blend_v": {
@@ -626,6 +692,12 @@
     "cagr": 28.7,
     "maxdd": -26.3,
     "bench": "At 0.25% a side 22.2% / −28%; 2003–26 (BIB modelled before 2010) 30.0% / −36%; every order a day late 12.2% / −45%; walk-forward 15.5% a year at 0.25%; BIB held 10.6% / −67.7%"
+   },
+   "evidence": {
+    "factor": 0.6,
+    "kind": "walk-forward",
+    "note": "Walk-forward 2008–2026 20.2% a year vs about 34% for Blend v over the same years (approximate).",
+    "reviewed": "2026-12-12"
    }
   },
   "aibu_s2pp": {
@@ -645,6 +717,12 @@
     "cagr": 52.8,
     "maxdd": -25.4,
     "bench": "No T-bills; 2007–16 29.4% / −32.6%; 2003–07 14.3% / −22.4%; 2000–02 34.6% / −36.3%; 2000–26 35.3% / −36.3%; S2++ before: 10Y 52.6% / −25.4%, 2000–26 33.2% / −51.3%; AIBU held 32.7% / −77.0%"
+   },
+   "evidence": {
+    "factor": 0.69,
+    "kind": "walk-forward",
+    "note": "Round-1 walk-forward 36.5% a year vs 52.8% with hindsight, 2017–2026 (round 5's 2003–2026 check kept 98%; the lower is used).",
+    "reviewed": "2026-12-12"
    }
   },
   "uraa_s1pp": {
@@ -664,6 +742,12 @@
     "cagr": 30.6,
     "maxdd": -11.1,
     "bench": "2011–16 holdout −0.3% / −12.9%; 1999–2026 (proxy before 2010) 12.8% / −42.5%; every order a day late 7.1% / −40.5%; bootstrap 10-year median 19.8%, 1 in 10 below 13%; URAA held −6.0% / −92.3%"
+   },
+   "evidence": {
+    "factor": 0.79,
+    "kind": "walk-forward",
+    "note": "Walk-forward 13.9–34.3% a year vs the picked rule's 30.6% over the same years; the untouched 2011–16 holdout made −0.3%, so treat as weak.",
+    "reviewed": "2026-12-12"
    }
   },
   "indl_s1pp": {
@@ -683,6 +767,12 @@
     "cagr": 19.2,
     "maxdd": -16.9,
     "bench": "10 years +524.9% in total; Aug 2008 – Nov 2026 13.4% a year / −41.4%; 2008–16 +59.8% / −41.4%; every order a day late 10 years +119.1% / −24.2%; S2++ (half size) 8.7% a year / −21.5% since 2008; INDL held 10 years +84% / −77.9%"
+   },
+   "evidence": {
+    "factor": 0.6,
+    "kind": "planning figure",
+    "note": "No walk-forward. The research's own planning figure 11.5% a year vs its backtest 19.2%.",
+    "reviewed": "2026-12-12"
    }
   },
   "brzu_s1p": {
@@ -702,6 +792,12 @@
     "cagr": 20.7,
     "maxdd": -34.5,
     "bench": "No T-bills 20.1% / −34.5%; 2002–16 33.2% / −44.8%; fee 0.25% 16.3%; every order a day late 13.5% / −43.4%; 23 other countries (same rules) median 2.4% / −55%; BRZU held −6.5% / −87.2%"
+   },
+   "evidence": {
+    "factor": 0.5,
+    "kind": "default",
+    "note": "No walk-forward. The same rules on 23 other countries' 2x ETFs made a median 2.4% a year: the default.",
+    "reviewed": "2026-12-12"
    }
   },
   "usd_s1s": {
@@ -721,6 +817,12 @@
     "cagr": 54.5,
     "maxdd": -65.9,
     "bench": "10Y 114.9% / −35.3%; 2007–16 38.8% / −42.1%; 2003–06 −11.8% / −62.2%; fee 0.25% 99.5%; every order a day late 8.2%; Strategy 1 (no short) 45.7% / −66.7%; USD held 20.7% / −93.3%"
+   },
+   "evidence": {
+    "factor": 0.74,
+    "kind": "walk-forward",
+    "note": "Same USD audit as the trend split: walk-forward kept 74% of hindsight over 10 years.",
+    "reviewed": "2026-12-12"
    }
   },
   "usd_s1plus": {
@@ -740,6 +842,12 @@
     "cagr": 46.6,
     "maxdd": -58.1,
     "bench": "10Y 94.8% / −39.8%; 2007–16 29.9% / −40.4%; 2003–06 −2.8% / −55.5%; Strategy 1 45.7% / −66.7%; USD held 20.7% / −93.3%"
+   },
+   "evidence": {
+    "factor": 0.74,
+    "kind": "walk-forward",
+    "note": "Same USD audit as the trend split: walk-forward kept 74% of hindsight over 10 years.",
+    "reviewed": "2026-12-12"
    }
   },
   "eet_s1f": {
@@ -900,5 +1008,6 @@
   "2026-12-12 eet_s1f: added (EET research rounds 1–4, Strategy 1 + fast sell): planning 14.6% / −54.7%",
   "2026-12-12 uge_half: added (UGE research rounds 1–3, Half in each): planning 8.6% / −46.0%",
   "2026-12-12 ltl_s2: added (LTL research rounds 1–4, Strategy 2): planning 16.5% / −45.0%"
- ]
+ ],
+ "evidence_about": "Evidence factor per strategy: how much of the backtest's return survived an honest test. Rule: (1) the research's walk-forward (rules picked on past years only) ÷ the same rules picked with hindsight over the same years; (2) else the research's own planning figure ÷ its backtest; (3) else 0.5. The Goal card's realistic plan = pool backtest × the lower of the members' equal average and their average weighted by money use, capped at 30% a year until Live has run a year (decided 12 Dec 2026)."
 }
