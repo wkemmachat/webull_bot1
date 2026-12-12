@@ -70,7 +70,7 @@ V.dashboard = async function (el) {
       ${backupNote(d.backup)}
       ${V.etfNotice ? V.etfNotice(d.etfwatch) : ''}
       ${V.etfWatchCard ? V.etfWatchCard(d.etfwatch) : ''}
-      ${V.addMoneyList ? V.addMoneyList(d.strategies) : ''}
+      ${V.addMoneyList ? (d.dash && d.dash.pool && d.dash.pool.on ? V.addMoneyPoolNote(d.strategies) : V.addMoneyList(d.strategies)) : ''}
       <div id="nextorders"></div>
       <div id="traded">${V.traded ? V.traded(d.traded) : ''}</div>
       ${d.account_error ? `<div class="note warn">Account not readable: ${U.esc(d.account_error)}</div>` : ''}

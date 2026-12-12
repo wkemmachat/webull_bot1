@@ -73,7 +73,8 @@
     const ch = document.getElementById('cnt-health');
     ch.textContent = top.issues.health; ch.classList.toggle('hidden', !top.issues.health);
     const ca = document.getElementById('cnt-add');
-    if (ca) { ca.textContent = top.issues.add || 0; ca.classList.toggle('hidden', !top.issues.add); }
+    const na = top.issues.add_by_mode && top.issues.add_by_mode[U.mode()] != null ? top.issues.add_by_mode[U.mode()] : top.issues.add;   // none where the pool is on
+    if (ca) { ca.textContent = na || 0; ca.classList.toggle('hidden', !na); }
     const ce = document.getElementById('cnt-etfwatch');                // 2x ETF watch: "N new" / "checked" until the page is opened
     if (ce) {
       const e = top.issues.etfwatch || {};

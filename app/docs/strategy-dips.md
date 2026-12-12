@@ -53,6 +53,9 @@ Each day is ranked only against the days before it (3 years of warm-up, so the o
   **Hide** folds it to one line, and it opens again by itself when another strategy enters the window. Dismiss and Hide are
   remembered in this browser.
 - **Menu badge** — the green number next to Dashboard is how many strategies that are on are in the window (stopped ones not counted).
+- **With the pool on** (12 Dec 2026) the badge stays empty and the cards become one line: extra money goes to the pool's free
+  cash and funds the next member trade that starts, never a trade that is already open, so no single strategy is a place
+  for it. The pool's own **Good time to add** card says when the whole pool is unusually deep.
 
 **LINE "Good time to add money"** (LINE alerts → "Good time to add money"): once per fall, when a Good-time or OK-safer
 strategy reaches its 85th percentile, armed again only after it climbs back above its 70th. It carries the same odds: the

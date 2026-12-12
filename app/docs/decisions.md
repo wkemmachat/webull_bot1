@@ -1,6 +1,13 @@
 <!--{"title": "Design decisions", "group": "Help"}-->
 # Design decisions (October 2026)
 
+- **Add-window badge off when the pool is on** (12 Dec 2026, your choice A): the green number on Dashboard in the menu
+  counted every strategy deep below its high (7 on Live, 4 of them not in the pool). With the pool on, extra money goes to
+  the pool's free cash and funds the next member trade that starts; it is never put into a trade that is already open, so
+  no single strategy is a "place" for it. In a pool mode the badge stays empty and "Good places for extra money now" becomes
+  one line pointing to the pool's own "Good time to add" card (the whole pool deep below its high, from 28 Nov). Modes
+  without the pool keep the list. Nothing stops a strategy that falls past its backtest's worst fall: LINE warns at 75% and
+  100% of it and the pool asks whether to keep the member (a stop was tested on 6 Nov 2026 and rejected).
 - **Goal: realistic plan and an "On track?" chart** (12 Dec 2026, your choices): the backtest top-up planned on about 66% a
   year, which the reality check said was too hopeful. Each strategy now carries an evidence factor (expected.json
   "evidence"): its research's walk-forward ÷ the same rules picked with hindsight over the same years (13 of the 18 Live

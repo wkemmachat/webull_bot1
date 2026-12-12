@@ -65,7 +65,20 @@ def _issue_counts():
     plans = db.one("SELECT COUNT(*) n FROM plans WHERE status='active'")["n"]
     by_mode = {r["mode"]: r["n"] for r in db.rows("SELECT mode, COUNT(*) n FROM plans WHERE status='active' GROUP BY mode")}
     return {"health": (rep["counts"]["warn"] + rep["counts"]["error"]) if rep else 0, "plans": plans, "plans_by_mode": by_mode,
-            "add": _add_count(), "etfwatch": _safe(_etf_badge, {})}
+            "add": (n_add := _add_count()), "add_by_mode": _add_by_mode(n_add), "etfwatch": _safe(_etf_badge, {})}
+
+
+def _add_by_mode(n: int) -> dict:
+    """The add-window badge per mode: none where the pool is on, because extra money then goes to the pool's free cash
+    and funds the next member trade that starts, never a trade that is already open (12 Dec 2026, your choice)."""
+    from . import pool
+    out = {}
+    for m in ("paper", "test", "live"):
+        try:
+            out[m] = 0 if pool.cfg(m).get("on") else n
+        except Exception:
+            out[m] = n
+    return out
 
 
 def _etf_badge():

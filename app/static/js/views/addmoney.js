@@ -134,6 +134,14 @@
 
   /* Dashboard: every strategy in the add window (85th+) in three colours: green = you have money in it, blue = on but no
      money yet, grey dashed = stopped (open it to start). Good time and Safer as cards, Mixed as "Less sure" lines. */
+  /* Pool on (12 Dec 2026): no per-strategy list, because extra money goes to the pool's free cash and funds the next
+     member trade that starts, never a trade already open. One line, only while some strategy is in its add window. */
+  V.addMoneyPoolNote = function (list) {
+    const n = (list || []).filter((s) => s.add && s.add.in_zone && s.dip && s.control !== 'stopped' && s.add.verdict !== 'none').length;
+    if (!n) return '';
+    return `<div class="note" role="note">${n} strateg${n === 1 ? 'y is' : 'ies are'} deep below ${n === 1 ? 'its' : 'their'} high, but with the pool on extra money goes to the pool's free cash and funds the next member trade that starts; it isn't put into a trade that is already open. The pool's own <b>Good time to add</b> card shows when the whole pool is unusually deep.</div>`;
+  };
+
   V.addMoneyList = function (list) {
     const rows = (list || []).filter((s) => s.add && s.add.in_zone && s.dip);
     const rank = { good: 0, safer: 1, mixed: 2 };

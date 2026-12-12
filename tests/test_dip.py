@@ -73,6 +73,10 @@ def test_line_once_per_dip_and_rearm(clean, monkeypatch):
     assert card["dip"]["zone"] == "deep" and card["dip"]["pct"] == 86.0 and card["dip"]["verdict"] == "good"
     assert card["dip"]["add_since"] == "2026-10-23"                  # the day it entered the add window (Dashboard "New")
     assert views.topbar()["issues"]["add"] == 1                      # the green badge on Dashboard in the menu
+    assert views.topbar()["issues"]["add_by_mode"]["paper"] == 1
+    db.set_state("pool:paper", {"on": True, "members": {}})        # pool on: extra money goes to the pool, so no badge
+    assert views.topbar()["issues"]["add_by_mode"]["paper"] == 0 and views.topbar()["issues"]["add"] == 1
+    db.set_state("pool:paper", {})
     vals["pct"] = 60.0
     dip.refresh_all()
     assert dip.get("qld_regime")["add_since"] is None and views.topbar()["issues"]["add"] == 0
