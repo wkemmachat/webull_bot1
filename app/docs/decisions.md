@@ -1,6 +1,16 @@
 <!--{"title": "Design decisions", "group": "Help"}-->
 # Design decisions (October 2026)
 
+- **Sold by hand: book it** (12 Dec 2026, your design): when Webull holds fewer shares than the bot's books (a sale made in
+  the Webull app, for example while the server was down), Positions shows **Sold outside the bot**. Webull's order history
+  for the last 7 days is read (at most once every 2 minutes) for filled sales of that symbol the bot did not send; the price
+  and fee come from there, or you type them. The missing shares are split across the strategies that held the symbol in
+  proportion to what each held (editable; never more than missing, or than a strategy holds). Booking writes a done plan
+  "by hand" with a filled SELL per strategy (Orders history, P&L), moves shares to cash less the fee, cancels each
+  strategy's active plan (the next check makes a new one from the corrected books) and can pause a strategy whose signal
+  still says hold, so it does not buy the shares back at the next open. Refused while a bot sell of that symbol is working at
+  Webull, and for a Webull order already booked. Nothing is sent to Webull. Missed lots after a stop were already handled:
+  sent when the bot is back in the session, else at the next open.
 - **Add-window badge off when the pool is on** (12 Dec 2026, your choice A): the green number on Dashboard in the menu
   counted every strategy deep below its high (7 on Live, 4 of them not in the pool). With the pool on, extra money goes to
   the pool's free cash and funds the next member trade that starts; it is never put into a trade that is already open, so

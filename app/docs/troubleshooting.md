@@ -14,6 +14,7 @@
 | LINE "400" | The recipient ID is wrong: it starts with U (user) or C (group) |
 | Every alert comes twice | Two copies run the scheduler. Set `SCHEDULER_ENABLED=0` on the Mac |
 | "Price data problem" | Yahoo is down for a while; the bot retries every tick and does not trade on old signals |
-| Positions "missing" | Something was sold in the Webull app by hand. The bot only sells what is really there |
+| Positions "missing" | Something was sold in the Webull app by hand. The bot only sells what is really there. Positions → **Sold outside the bot**: book the sale (found in Webull's order history, or type the price), split across the strategies that held it; the bot's books only, nothing is sent to Webull |
+| The server was down at the open | Missed lots are sent when the bot is back while the market is open (more than 3 minutes before the close), else at the next open; signals are worked out again, so it never trades an old one. To get out while it is down: sell in the Webull app, then when the bot is back press **Pause all trading**, book the sales on Positions, and resume |
 | Locked out / forgot the password | Wait 15 minutes, or run `python -m app.reset_password` (server: `cd /opt/webull_bot1 && sudo -u thbot .venv/bin/python -m app.reset_password`) |
 | "Login not created yet" on the server | Put APP_USERNAME and APP_PASSWORD in `.env` and restart, or run the reset command above |

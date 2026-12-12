@@ -253,7 +253,7 @@ def run(now=None, send=True):
                 diffs.append(f"{sym}: bot {brokers.qty_text(round(q, 4))} vs account {brokers.qty_text(round(have, 4))}")
         _item(items, f"books_{mode}", label, f"{label}: bot books = account positions", "error" if diffs else "ok",
               "; ".join(diffs) if diffs else f"{len(books)} symbol(s), all present in the account.",
-              "Something was sold by hand or an order filled without the bot seeing it. Check Positions." if diffs else "", "#/positions")
+              "Something was sold by hand or an order filled without the bot seeing it. Positions → Sold outside the bot: book the sale." if diffs else "", "#/positions")
         try:
             _pool_item(items, mode, label)
         except Exception as e:

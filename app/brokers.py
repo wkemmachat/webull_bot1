@@ -16,6 +16,7 @@ import logging
 import os
 import threading
 import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import db, hk, marketdata as md
@@ -653,6 +654,33 @@ class WebullBroker:
             return None
         return parse_open_ids(js)
 
+    def order_history(self, days=7, pages=3):
+        """Orders in this account over the last `days` days, any source (the bot or the Webull app): a list of
+        {cid, order_id, symbol, side, status, qty, avg, fee, t}. Used to find sales made by hand (Positions)."""
+        trade, _ = self._clients()
+        aid = self._acct_id()
+        end = datetime.now(timezone.utc).date()
+        start = end - timedelta(days=int(days))
+        out, last = [], None
+        for _ in range(max(1, pages)):
+            self._pace()
+            try:
+                res = self._call(lambda: trade.order_v3.get_order_history(aid, page_size=100, start_date=start.isoformat(),
+                                                                           end_date=end.isoformat(), last_client_order_id=last),
+                                 "order history")
+                js = self._json(res, "order history")
+            except BrokerError as e:
+                if self._limited(e):
+                    raise RateLimited(str(e)) from e
+                raise
+            rows = parse_history(js)
+            fresh = [r for r in rows if r not in out]
+            out.extend(fresh)
+            if len(rows) < 100 or not fresh or not rows[-1].get("cid"):
+                break
+            last = rows[-1]["cid"]
+        return out
+
     def order_raw(self, cid):
         """Webull's own order detail, unchanged (shown on the Go-live page when a test order does not fill)."""
         trade, _ = self._clients()
@@ -687,6 +715,66 @@ class WebullBroker:
 _PACE: dict = {}
 _PACE_LOCK = threading.Lock()
 _ACCT_CACHE: dict = {}
+
+
+def _ts_any(v):
+    """A Webull time (epoch seconds or milliseconds, or an ISO text) as epoch seconds; None when unreadable."""
+    if v is None or v == "":
+        return None
+    try:
+        x = float(v)
+        return int(x / 1000) if x > 1e11 else int(x)
+    except (TypeError, ValueError):
+        pass
+    try:
+        t = str(v).replace("Z", "+00:00")
+        d = datetime.fromisoformat(t)
+        return int((d if d.tzinfo else d.replace(tzinfo=timezone.utc)).timestamp())
+    except ValueError:
+        return None
+
+
+def parse_history(js):
+    """Every order in Webull's order-history answer (any nesting: a group with client_order_id and an "orders" list, or
+    flat items): {cid, order_id, symbol, side, status, qty, avg, fee, t}."""
+    out = []
+
+    def item(x, cid):
+        sym, side = x.get("symbol"), str(x.get("side") or "").upper()
+        if not sym or side not in ("BUY", "SELL"):
+            return
+        fee = _num((x.get("commission") or {}).get("actual_commission")) if isinstance(x.get("commission"), dict) else _num(x.get("commission"))
+        fee = (fee or 0.0) + sum((_num(f.get("actual_value")) or 0.0) for f in (x.get("fees") or []) if isinstance(f, dict))
+        t = None
+        for k in ("filled_time_at", "filled_time", "update_time_at", "update_time", "place_time_at", "place_time", "create_time"):
+            t = _ts_any(x.get(k))
+            if t:
+                break
+        status = {"CANCELED": "CANCELLED", "PARTIALLY_FILLED": "PARTIAL_FILLED"}.get(str(x.get("status") or "").upper(),
+                                                                                    str(x.get("status") or "").upper())
+        out.append({"cid": x.get("client_order_id") or cid, "order_id": str(x.get("order_id") or x.get("orderId") or ""),
+                    "symbol": str(sym).upper(), "side": side, "status": status, "qty": _num(x.get("filled_quantity")) or 0.0,
+                    "avg": _num(x.get("filled_price")), "fee": round(fee, 4), "t": t})
+
+    def walk(x, cid=None):
+        if isinstance(x, dict):
+            c = x.get("client_order_id") or cid
+            if isinstance(x.get("orders"), list):
+                for y in x["orders"]:
+                    if isinstance(y, dict):
+                        item(y, c)
+                return
+            if "symbol" in x and "side" in x:
+                item(x, c)
+                return
+            for v in x.values():
+                walk(v, c)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v, cid)
+
+    walk(js)
+    return out
 
 
 def parse_open_ids(js):

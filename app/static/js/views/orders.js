@@ -254,18 +254,96 @@
     location.replace('#/orders?tab=history&result=filled');
   };
 
+  /* ---------------------------------------------------------------- sold by hand (app/handsale.py) */
+  const dayTxt = (t) => (t ? new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(t * 1000)) : '—');
+  async function hand(box, mode, reload) {
+    if (!box) return;
+    box.innerHTML = '<div class="card"><span class="spin"></span> Looking for sales made by hand in Webull\'s order history…</div>';
+    let d;
+    try { d = await U.api('/api/positions/hand?mode=' + mode); } catch (e) { box.innerHTML = `<div class="note err">${U.esc(e.message)}</div>`; return; }
+    if (!box.isConnected) return;
+    if (!d.rows.length) { box.innerHTML = ''; return; }
+    const today = new Date().toISOString().slice(0, 10);
+    const sym = (r, i) => {
+      const open = r.found.filter((c) => !c.booked);
+      const pick = r.best ? r.best.cid : '';
+      const src = open.length ? open.map((c) => `<label class="hs-f"><input type="radio" name="hs-src-${i}" value="${U.esc(c.cid)}" ${c.cid === pick ? 'checked' : ''}>
+          <span>SELL ${U.qty(c.qty)} ${U.esc(r.symbol)} · avg ${U.usd(c.avg)} · fee ${U.usd(c.fee)} · ${dayTxt(c.t)} · not sent by the bot</span></label>`).join('')
+          + `<label class="hs-f hs-f0"><input type="radio" name="hs-src-${i}" value="" ${pick ? '' : 'checked'}><span>None of these: type the price</span></label>`
+        : `<div class="hs-none">${r.history_error ? U.esc(r.history_error) + ' ' : `No matching sale in Webull's order history for the last ${d.days} days. `}Type the price from the Webull app.</div>`;
+      return `<div class="hs-sym" data-i="${i}" data-sym="${U.esc(r.symbol)}">
+        <div class="row sb" style="flex-wrap:wrap;gap:6px"><b class="num">${U.esc(r.symbol)}</b><span class="muted small">Bot ${U.qty(r.bot)} · Webull ${U.qty(r.account)} · <b style="color:var(--warn-fg)">${U.qty(r.missing)} missing</b></span></div>
+        ${r.working ? `<div class="note warn" style="margin:6px 0">The bot has a ${U.esc(r.symbol)} sell order working at Webull. Wait until it finishes, then book.</div>` : ''}
+        <div class="hs-src">${src}</div>
+        <div class="hs-typed" ${open.length && pick ? 'hidden' : ''}><label>Average price <input class="in num hs-px" inputmode="decimal" style="width:96px"></label>
+          <label>Fee <input class="in num hs-fee" inputmode="decimal" value="0" style="width:76px"></label>
+          <label>Day <input class="in hs-day" type="date" value="${today}" max="${today}"></label></div>
+        <table class="t hs-t"><thead><tr><th>Strategy that held it</th><th class="r">Shares</th><th class="r">Book as sold</th></tr></thead><tbody>
+          ${r.owners.map((o) => `<tr><td>${U.dot(o.color || '#888')} ${U.esc(o.name)}</td><td class="r num">${U.qty(o.qty)}</td>
+            <td class="r"><input class="in num hs-q" data-sid="${U.esc(o.id)}" data-max="${o.qty}" value="${+o.split.toFixed(4)}" inputmode="decimal" style="width:96px;text-align:right"></td></tr>`).join('')}</tbody></table>
+        ${r.owners.filter((o) => o.signal_in && o.control === 'active').map((o) => `<label class="hs-p"><input type="checkbox" class="hs-pause" data-sid="${U.esc(o.id)}" checked>
+          Pause ${U.esc(o.name)} after booking: its signal still says hold ${U.esc(r.symbol)}, so it would buy it back at the next open</label>`).join('')}
+        <div class="muted tiny hs-err" style="color:var(--err-fg)"></div>
+        <div class="row" style="justify-content:flex-end"><button class="btn p hs-book" type="button" ${r.working ? 'disabled' : ''}>Book this sale</button></div></div>`;
+    };
+    box.innerHTML = `<section class="card hs-card"><div class="row sb" style="flex-wrap:wrap;gap:6px"><h2 class="h2">Sold outside the bot · ${d.rows.length}</h2><span class="muted small">Webull holds less than the bot's books</span></div>
+      <div class="muted small" style="margin:2px 0 10px">Book each sale so the strategy's money is right and, with the pool on, goes back to the pool. This changes the bot's books only; nothing is sent to Webull. Tip: press <b>Pause all trading</b> first.</div>
+      ${d.rows.map(sym).join('')}</section>`;
+    box.querySelectorAll('.hs-sym').forEach((card) => {
+      const r = d.rows[+card.dataset.i];
+      const typed = card.querySelector('.hs-typed');
+      card.querySelectorAll('input[type=radio]').forEach((x) => x.addEventListener('change', () => { typed.hidden = !!x.value && x.checked; }));
+      card.querySelector('.hs-book').addEventListener('click', (e) => {
+        const err = card.querySelector('.hs-err');
+        err.textContent = '';
+        const sel = card.querySelector('input[type=radio]:checked');
+        const c = sel && sel.value ? r.found.find((f) => f.cid === sel.value) : null;
+        const price = c ? c.avg : parseFloat(card.querySelector('.hs-px').value);
+        const fee = c ? c.fee : parseFloat(card.querySelector('.hs-fee').value || '0');
+        const splits = [...card.querySelectorAll('.hs-q')].map((x) => ({ id: x.dataset.sid, qty: parseFloat(x.value || '0') || 0, max: +x.dataset.max }));
+        const tot = splits.reduce((a, x) => a + x.qty, 0);
+        if (!(price > 0)) { err.textContent = 'Enter the average price of the sale.'; return; }
+        if (!(fee >= 0)) { err.textContent = 'Enter the fee (0 if none).'; return; }
+        if (tot <= 0) { err.textContent = 'Enter the shares sold for at least one strategy.'; return; }
+        if (tot > r.missing + 1e-4) { err.textContent = `That is ${U.qty(tot)}; only ${U.qty(r.missing)} ${r.symbol} are missing at Webull.`; return; }
+        const over = splits.find((x) => x.qty > x.max + 1e-6);
+        if (over) { err.textContent = `${r.owners.find((o) => o.id === over.id).name} holds only ${U.qty(over.max)}.`; return; }
+        const pause = [...card.querySelectorAll('.hs-pause:checked')].map((x) => x.dataset.sid);
+        const lines = splits.filter((x) => x.qty > 0).map((x) => { const o = r.owners.find((y) => y.id === x.id);
+          return `<div>${U.esc(o.name)} sold <b>${U.qty(x.qty)} ${U.esc(r.symbol)}</b> at ${U.usd(price)} = ${U.usd(x.qty * price)}</div>`; }).join('');
+        U.confirm('Book this sale?', `${lines}<div style="margin-top:6px">Fee ${U.usd(fee)}${c ? ' (from Webull)' : ''}. Waiting orders of ${splits.filter((x) => x.qty > 0).length === 1 ? 'this strategy' : 'these strategies'} are cancelled; the next check makes new ones from the corrected books.
+          ${pause.length ?  ' Paused after booking: ' + pause.map((s) => U.esc(r.owners.find((o) => o.id === s).name)).join(', ') + '.' : ''}
+          With the pool on, a strategy that now holds nothing and whose signal is out gives its cash back to the pool at the next check. Orders history shows it as "by hand". Nothing is sent to Webull.</div>`)
+          .then((yes) => {
+            if (!yes) return;
+            U.busy(e.target, async () => {
+              try {
+                const res = await U.api('/api/positions/hand?mode=' + mode, { body: { symbol: r.symbol, price, fee, splits: splits.map(({ id, qty }) => ({ id, qty })),
+                  t: c ? c.t : card.querySelector('.hs-day').value, source: c ? { cid: c.cid, order_id: c.order_id } : null, pause } });
+                U.toast(`Booked: SELL ${U.qty(res.booked.reduce((a, b) => a + b.qty, 0))} ${r.symbol} at ${U.usd(res.price)}`);
+                await reload();
+              } catch (x) { err.textContent = x.message; }
+            });
+          });
+      });
+    });
+  }
+
   /* ---------------------------------------------------------------- positions */
   V.positions = async function (el) {
     const mode = U.mode();
+    let handKey = '';
     async function load() {
       const d = await U.api('/api/positions?mode=' + mode);
       const bad = d.rows.filter((r) => r.status === 'missing');
+      const oldHand = el.querySelector('#hand');
       const c = d.cash;
       const cashOk = c.outside == null || c.outside > -1;
       el.innerHTML = `<div class="page-head"><div><div class="eyebrow">Bot books vs ${U.modeLabel[mode]} account · checked ${d.checked_at ? U.time(d.checked_at) : '—'}</div><h1 class="h1">Positions</h1></div>
         <button class="btn p" id="rc">Reconcile now</button></div>
         ${d.account_error ? `<div class="note err">${U.esc(d.account_error)}</div>` : bad.length || !cashOk ? `<div class="note err"><b>${bad.length} symbol(s) differ from the account.</b> Buys in those symbols wait until you check. Did you sell something by hand in Webull?</div>`
           : `<div class="note ok fx"><b>All ${d.rows.length} symbols and cash match the account.</b><span>No action needed. A mismatch shows up in the nightly Health check and on LINE.</span></div>`}
+        <div id="hand"></div>
         <section class="card flush"><div style="padding:14px 18px 4px"><h2 class="h2">Bot positions</h2></div><div class="tw"><table class="t"><thead><tr><th>Symbol</th><th class="r">Account shares</th><th class="r">Bot books</th><th>Owned by</th><th class="r">Price</th><th class="r">Value</th><th class="r">Difference</th><th>Status</th></tr></thead><tbody>
           ${d.rows.map((r) => `<tr><td><b class="num">${U.esc(r.symbol)}</b></td><td class="r num">${U.n(r.account, 0)}</td><td class="r num">${U.n(r.bot, 0)}</td>
             <td>${r.owners.map((o) => `<span class="pill" style="margin-right:4px">${U.dot(o.color)} ${U.esc(o.name.split(' · ')[0])} · ${U.qty(o.qty)}</span>`).join('')}</td>
@@ -283,6 +361,10 @@
             <div class="muted small" style="margin-top:10px">Shares in the account beyond the bot's books (e.g. you bought QLD yourself) are yours and are never sold by the bot.</div></section>
         </div>`;
       el.querySelector('#rc').onclick = (e) => U.busy(e.target, load);
+      const key = bad.map((r) => r.symbol + ':' + r.diff).join(',');          // the card keeps what you typed across the 1-minute refresh
+      if (bad.length && oldHand && oldHand.innerHTML && key === handKey) el.querySelector('#hand').replaceWith(oldHand);
+      else if (bad.length) hand(el.querySelector('#hand'), mode, load);
+      handKey = key;
     }
     await load();
     return { cleanup: () => {}, refresh: () => load().catch(() => {}), every: 60000 };

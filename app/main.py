@@ -764,6 +764,25 @@ def positions(mode: str = "paper", u=Depends(user)):
     return views.positions(mode_of(mode))
 
 
+@app.get("/api/positions/hand")
+async def positions_hand(mode: str = "paper", u=Depends(user)):
+    """Sold outside the bot: symbols where Webull holds less than the bot's books, with matching sales from Webull's history."""
+    from . import handsale
+    return await asyncio.to_thread(handsale.view, mode_of(mode))
+
+
+@app.post("/api/positions/hand")
+async def positions_hand_book(request: Request, mode: str = "paper", u=Depends(user)):
+    """Book a sale made by hand in the Webull app (the bot's books only; nothing is sent to Webull)."""
+    from . import handsale
+    b = await body(request)
+    try:
+        return await asyncio.to_thread(handsale.book, mode_of(mode), b.get("symbol"), b.get("splits"), b.get("price"),
+                                       b.get("fee"), b.get("t"), b.get("source"), b.get("pause"))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
 # ---------------------------------------------------------------- health + logs
 @app.get("/api/health/report")
 def health_report(u=Depends(user)):

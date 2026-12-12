@@ -788,3 +788,13 @@ tr.dipz1, tr.dipz2 { box-shadow: none; }
 .gl-ev > span:nth-child(2), .gl-ev > span:nth-child(3) { text-align: right; }
 .gl-ev.gl-h { border-top: 0; margin-top: 8px; font-size: 11.5px; color: var(--dim); }
 @media (max-width: 760px) { .gl-tiles { grid-template-columns: 1fr 1fr; } .gl-ev { grid-template-columns: minmax(0, 1fr) 40px 56px; } .gl-ev > span:nth-child(4) { display: none; } }
+/* Positions: sold outside the bot (12 Dec 2026) */
+.hs-card { border: 1px solid color-mix(in srgb, var(--warn-fg) 45%, var(--line)); }
+.hs-sym { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-top: 10px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.hs-f { display: flex; gap: 8px; align-items: flex-start; padding: 6px 8px; border-radius: 8px; background: var(--ok-bg); color: var(--ok-fg); cursor: pointer; margin-bottom: 4px; }
+.hs-none { padding: 6px 8px; border-radius: 8px; background: var(--panel2); color: var(--muted); }
+.hs-typed { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; color: var(--muted); }
+.hs-typed[hidden] { display: none; }
+.hs-t td, .hs-t th { padding: 5px 8px; }
+.hs-p { display: flex; gap: 8px; align-items: flex-start; font-size: 12.5px; color: var(--warn-fg); }
+.hs-f0 { background: var(--panel2); color: var(--muted); }
