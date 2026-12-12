@@ -117,6 +117,9 @@ def main(out: Path, days: int, now=None):
     ewz = daily(53, nd, 30, 0.0003, 0.018, now)                     # Brazil (EWZ, BRZU 2x)
     for name, df in {"EWZ": ewz, "BRZU": lever(ewz, 2, 40)}.items():
         df.to_csv(out / f"{name}_1d.csv", index=False)
+    eem = pd.read_csv(out / "EEM_1d.csv")                            # emerging markets 2x (EET, from EEM's path) and the dollar index
+    for name, df in {"EET": lever(eem, 2, 30), "DX-Y.NYB": daily(54, nd, 100, 0.0, 0.004, now)}.items():
+        df.to_csv(out / f"{name}_1d.csv", index=False)
     return out
 
 

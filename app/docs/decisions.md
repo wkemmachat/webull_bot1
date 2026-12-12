@@ -1,6 +1,13 @@
 <!--{"title": "Design decisions", "group": "Help"}-->
 # Design decisions (October 2026)
 
+- **EET Strategy 1 + fast sell added** (12 Dec 2026, EET research rounds 1–4, your request): new type `dollar_credit_calm`
+  ([page](#/docs/strategy-eet-s1f)). Holds EET while DXY is below its 200-day average or below its level 126 days ago,
+  LQD ÷ IEF is above its 150-day average and EEM's 20-day volatility is at or below its 95th percentile of a year; a failed
+  calm check sells at the next open, otherwise 3 closes in a row with a check off. New in the bot: the dollar index (Yahoo
+  DX-Y.NYB) and an Emerging markets exposure group. Bot backtest 10 years 18.5% / −28.5%, since May 2004 19.0% / −30.8%
+  (EET modelled as 2 × EEM before Jun 2009); planned on the research's 30-year figure 14.6% / −54.7%. Added with no money and
+  not in the pool, treated like every other strategy; LINE on.
 - **Goal: strategy check and cautious top-up** (9 Dec 2026, your choices): the backtest top-up assumes the strategies keep
   their history. From 13 weeks of weekly reports, live is compared with its own backtest for today's members only (a
   replaced member's shortfall goes with it); only shortfalls count, believed by weeks ÷ (weeks + 26) (half at 6 months:

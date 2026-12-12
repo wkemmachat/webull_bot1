@@ -249,6 +249,12 @@ DEFAULTS = [
       "credit_ma": 100, "dip_ibs_max": 0.30, "dip_size_pct": 100.0, "storm_q": 99.0, "storm_lookback": 252, "storm_size_pct": 50.0,
       "dip_scope": "split", "jumpy_ibs_max": 0.15, "credit_weak_pct": 50.0, "short_symbol": "", "short_pct": 50.0, "short_ma": 200,
       "short_lev": -2.0, "model_basket": "SMH:100", "model_cost_pct": 3.0, "cash_buffer_pct": 1.0, "rebalance_band_pct": 20.0}, {}),
+    # 12 Dec 2026 EET research rounds 1–4, Strategy 1 + fast sell: weak dollar (DXY < SMA200 or < 126 days ago) + credit (LQD/IEF >
+    # SMA150) + calm EM (EEM 20-day vol ≤ its 95th percentile of 252 days) → 100% EET; a failed calm check sells at the next open,
+    # otherwise 3 closes in a row with a check off. Added with no money and not in any pool (add it like any other strategy); LINE on.
+    ("eet_s1f", "dollar_credit_calm", "EET · Dollar + credit + calm, fast sell (S1 + fast sell)", "#0B7285",
+     {"trade": "EET", "dollar_ma": 200, "dollar_back": 126, "credit_ma": 150, "vol_days": 20, "calm_pct": 95.0, "calm_lookback": 252,
+      "slow_days": 3, "real_from": "2009-06-04", "model_cost_pct": 4.0, "cash_buffer_pct": 1.0, "rebalance_band_pct": 20.0}, {}),
 ]
 # Earlier defaults: a strategy still on exactly these settings is moved to the new ones once (lower-cost versions, 26 Oct 2026:
 # IBS-dip T-bill half as cash + QLD IBS < 0.15; metals flat in cash instead of SGOV).

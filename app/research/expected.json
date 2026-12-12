@@ -741,6 +741,25 @@
     "maxdd": -58.1,
     "bench": "10Y 94.8% / −39.8%; 2007–16 29.9% / −40.4%; 2003–06 −2.8% / −55.5%; Strategy 1 45.7% / −66.7%; USD held 20.7% / −93.3%"
    }
+  },
+  "eet_s1f": {
+   "doc": "strategy-eet-s1f",
+   "reviewed": "2026-12-12",
+   "history": "short",
+   "expect": {
+    "cagr": 14.6,
+    "maxdd": -54.7,
+    "basis": "planning figure (research's 30-year test, since 1996)",
+    "period": "1996 – Dec 2026",
+    "note": "Not the bot's backtest (19.0% a year, worst fall −30.8% since May 2004; 18.5% / −28.5% over 10 years). The research's 30-year test (EET built from Vanguard's EM index fund before 2003) made 14.6% a year with a −54.7% fall in 2000–2002, which is used here. Tests that could not see the future made 4–11% a year."
+   },
+   "research": {
+    "source": "EET (2x emerging markets): research rounds 1–4, 12 Dec 2026 · Strategy 1 + fast sell",
+    "period": "Dec 2016 – Dec 2026",
+    "cagr": 17.5,
+    "maxdd": -27.1,
+    "bench": "Since May 2004 17.5% / −30.9%; 1996–2003 7.2% / −54.7%; since 1996 14.6% / −54.7%; Strategy 1 without the fast sell 15.4% / −28.0% (10Y); walk-forward 4–11% a year; EET held 4.6% / −68.9%"
+   }
   }
  },
  "log": [
@@ -839,6 +858,7 @@
   "2026-12-01 rom_split_2c: upgraded in place to ROM round 5 Strategy 3 (hedge off until a TECS test trade): planning 57.8% / −29.0% (hedge on 64.9% / −30.0%)",
   "2026-12-01 rom_split_2c: hedge TECS 33% → QID 50% (Webull TH refuses −3x funds); planning unchanged 57.8% / −29.0% (hedge on 63.8% / −30.9%)",
   "2026-12-02 qld_split_2c: + QID bear hedge (simpler trigger): planning 54.3% / −24.4%",
-  "2026-12-03 uwm_a3_r3: A3 + R3 → R4 (no VIX cap): planning 26.0 → 27.1% / −32.6%"
+  "2026-12-03 uwm_a3_r3: A3 + R3 → R4 (no VIX cap): planning 26.0 → 27.1% / −32.6%",
+  "2026-12-12 eet_s1f: added (EET research rounds 1–4, Strategy 1 + fast sell): planning 14.6% / −54.7%"
  ]
 }
