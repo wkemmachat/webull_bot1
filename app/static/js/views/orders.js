@@ -89,21 +89,34 @@
       ${(n.warnings || []).map((w) => `<div class="note warn small" style="flex-basis:100%;margin:0">${U.esc(w)}</div>`).join('')}</section>`;
   }
 
-  /* refused symbols: Webull's 50M THB single-stock rule is an account rule (one quiet line); anything else needs you (red, with the button) */
+  /* refused symbols (12 Dec 2026): Webull's account rules (50M THB single-stock 2x; 3x / −3x not allowed) are quiet lines with
+     nothing to fix; anything else is red, one box per ETF, with "try again" (that ETF only) and "Dismiss" (hide it, still
+     blocked so the bot sends nothing Webull would refuse); dismissed ones fold into one quiet line */
   function blockedHtml(d) {
     const all = Object.entries(d.blocked || {});
     if (!all.length) return '';
-    const rule = all.filter(([, b]) => b.code === d.rule_code), other = all.filter(([, b]) => b.code !== d.rule_code);
+    // the 3x / −3x rule is quiet only for ETFs no strategy trades any more (a refusal of one still traded stays red)
+    const single = all.filter(([, b]) => b.code === d.rule_code), lever = all.filter(([, b]) => b.code === d.lever_code && !b.traded);
+    const quiet = (b) => b.code === d.rule_code || (b.code === d.lever_code && !b.traded);
+    const other = all.filter(([, b]) => !quiet(b));
+    const live = other.filter(([, b]) => !b.dismissed), gone = other.filter(([, b]) => b.dismissed);
     let h = '';
-    if (other.length) {
-      h += `<div class="note err fx" style="flex-direction:column;align-items:flex-start;gap:6px"><b>Webull refuses ${other.map(([s]) => U.esc(s)).join(', ')} — no orders for ${other.length > 1 ? 'them' : 'it'} until you fix it and press the button</b>
-        ${other.map(([s, b]) => `<span>${U.esc(s)}: ${U.esc(b.msg)}${b.hint ? ' → ' + U.esc(b.hint) : ''}</span>`).join('')}
-        <button class="btn s" id="unb">I fixed it — try again now</button></div>`;
+    h += live.map(([s, b]) => `<div class="note err fx" style="flex-direction:column;align-items:flex-start;gap:6px"><b>Webull refuses ${U.esc(s)} — no orders for it</b>
+        <span>${U.esc(s)}: ${U.esc(b.msg)}${b.hint ? ' → ' + U.esc(b.hint) : ''}</span>
+        <span class="row" style="gap:8px;flex-wrap:wrap"><button class="btn s" data-unb="${U.esc(s)}">I fixed it — try ${U.esc(s)} again</button><button class="btn s" data-dis="${U.esc(s)}">Dismiss</button></span></div>`).join('');
+    if (lever.length) {
+      h += `<details class="note info small" style="display:block;margin:0"><summary style="cursor:pointer"><b>3x and −3x ETFs are off for this account</b> — Webull Thailand allows at most 2x and −2x (${lever.map(([s]) => U.esc(s)).join(', ')}). ROM's bear hedge uses QID (−2x) instead. Nothing to fix.</summary>
+        <div style="margin-top:8px">${lever.map(([s, b]) => `${U.esc(s)}: ${U.esc(b.msg)}`).join('<br>')}</div>
+        <div style="margin-top:8px">If Webull changes this for your account, <button class="btn s" data-unb="${lever.map(([s]) => U.esc(s)).join(',')}">try them again</button></div></details>`;
     }
-    if (rule.length) {
-      h += `<details class="note info small" style="display:block;margin:0"><summary style="cursor:pointer"><b>Single-stock 2x ETFs are off for this account</b> — Webull Thailand allows them only for clients with 50M THB or more (${rule.length} ETFs: ${rule.slice(0, 4).map(([s]) => U.esc(s)).join(', ')}${rule.length > 4 ? ' …' : ''}). C2-7 Momentum 2x holds the stocks themselves instead. Nothing to fix.</summary>
-        <div style="margin-top:8px">${rule.map(([s]) => U.esc(s)).join(', ')}</div>
-        ${other.length ? '' : '<div style="margin-top:8px">If Webull changes this for your account, <button class="btn s" id="unb">try them again</button></div>'}</details>`;
+    if (single.length) {
+      h += `<details class="note info small" style="display:block;margin:0"><summary style="cursor:pointer"><b>Single-stock 2x ETFs are off for this account</b> — Webull Thailand allows them only for clients with 50M THB or more (${single.length} ETFs: ${single.slice(0, 4).map(([s]) => U.esc(s)).join(', ')}${single.length > 4 ? ' …' : ''}). C2-7 Momentum 2x holds the stocks themselves instead. Nothing to fix.</summary>
+        <div style="margin-top:8px">${single.map(([s]) => U.esc(s)).join(', ')}</div>
+        <div style="margin-top:8px">If Webull changes this for your account, <button class="btn s" data-unb="${single.map(([s]) => U.esc(s)).join(',')}">try them again</button></div></details>`;
+    }
+    if (gone.length) {
+      h += `<details class="note small" style="display:block;margin:0"><summary style="cursor:pointer" class="muted">Dismissed refusals · ${gone.length}: ${gone.map(([s]) => U.esc(s)).join(', ')} — still not traded</summary>
+        ${gone.map(([s, b]) => `<div style="margin-top:6px">${U.esc(s)}: ${U.esc(b.msg)} <button class="btn s" data-unb="${U.esc(s)}">Try ${U.esc(s)} again</button></div>`).join('')}</details>`;
     }
     return h;
   }
@@ -130,7 +143,13 @@
     }
     async function load() {
       const d = await U.api(`/api/plans?mode=${mode}&status=${status}&limit=40`);
-      setTimeout(() => { const u = el.querySelector('#unb'); if (u) u.onclick = (e) => U.busy(e.target, async () => { await U.api('/api/orders/unblock', { body: { mode } }); U.toast('The bot will try again at the next tick'); load(); }); }, 0);
+      setTimeout(() => {
+        el.querySelectorAll('[data-unb]').forEach((u) => { u.onclick = (e) => U.busy(e.target, async () => {
+          const symbols = u.dataset.unb.split(',');
+          await U.api('/api/orders/unblock', { body: { mode, symbols } }); U.toast(`The bot will try ${symbols.length > 3 ? 'them' : symbols.join(', ')} again at the next tick`); load(); }); });
+        el.querySelectorAll('[data-dis]').forEach((u) => { u.onclick = (e) => U.busy(e.target, async () => {
+          await U.api('/api/orders/dismiss', { body: { mode, symbols: [u.dataset.dis] } }); U.toast(`${u.dataset.dis} dismissed · still not traded`); load(); }); });
+      }, 0);
       el.innerHTML = `<div class="page-head"><div><div class="eyebrow">Split execution · ${U.modeLabel[mode]}</div><h1 class="h1">Orders</h1>
         <div class="muted" style="margin-top:4px">Every signal becomes a plan: lots of limit orders sent a few minutes apart, from the start time you set.</div></div>
         <a class="btn" href="#/execution">Execution settings</a></div>

@@ -42,3 +42,23 @@ def test_startup_applies_the_rule_from_a_refused_test_trade(clean):
         assert X.single_stock_refused("live") and "NVDL" in X.blocked_symbols("live")
     finally:
         X.unblock_symbols("live")
+
+
+def test_try_again_and_dismiss_keep_account_rules(clean):
+    """12 Dec 2026: 'try again' clears only the ETF asked for; account rules (50M THB single-stock, 3x / −3x) stay; Dismiss
+    hides a red refusal but keeps it blocked."""
+    from app import brokers, db, execution, health
+    execution.block_symbol("live", "TECS", brokers.LEVER_LIMIT_CODE, "OPENAPI_LEVER_REVERSE_ETF_LIMIT: only -2x, -1x and 2x")
+    execution.block_symbol("live", "AAPU", brokers.SINGLE_STOCK_LEV_CODE, "50M THB")
+    execution.block_symbol("live", "XYZ", "OPENAPI_TICKER_IS_DENY", "not allowed")
+    execution.dismiss_blocked("live", ["XYZ"])
+    b = execution.blocked_symbols("live")
+    assert b["XYZ"]["dismissed"] and "XYZ" in b                         # hidden, still blocked
+    assert execution.unblock_symbols("live", ["XYZ"]) == ["XYZ"]
+    b = execution.blocked_symbols("live")
+    assert "XYZ" not in b and "TECS" in b and "AAPU" in b
+    execution.block_symbol("live", "XYZ", "OPENAPI_TICKER_IS_DENY", "not allowed")
+    cleared = execution.unblock_symbols("live", keep_rules=True)        # the Orders page without symbols: not the account rules
+    assert cleared == ["XYZ"] and "TECS" in execution.blocked_symbols("live")
+    assert set(execution.unblock_symbols("live")) >= {"TECS", "AAPU"}
+    assert brokers.parse_rejection("HTTP Status: 417, Code: OPENAPI_LEVER_REVERSE_ETF_LIMIT, Msg: x").permanent

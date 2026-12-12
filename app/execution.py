@@ -1113,8 +1113,25 @@ def block_symbol(mode, symbol, code, msg, strat=None):
                     strategy=strat.id if strat else None, critical=True)
 
 
-def unblock_symbols(mode):
-    db.set_state(f"blocked_sym:{mode}", {})
+def unblock_symbols(mode, symbols=None, keep_rules=False):
+    """Try refused symbols again: the given ones; without them every refusal, or with keep_rules every one that is not an
+    account rule (12 Dec 2026: the Orders page's "try again" no longer clears the account rules with it)."""
+    b = blocked_symbols(mode)
+    if symbols:
+        keep = {k: v for k, v in b.items() if k not in set(symbols)}
+    else:
+        keep = {k: v for k, v in b.items() if keep_rules and (v or {}).get("code") in brokers.ACCOUNT_RULES}
+    db.set_state(f"blocked_sym:{mode}", keep)
+    return sorted(set(b) - set(keep))
+
+
+def dismiss_blocked(mode, symbols):
+    """Hide refusals from the red box; they stay blocked, so the bot sends nothing Webull would refuse."""
+    b = blocked_symbols(mode)
+    for k in symbols or []:
+        if k in b:
+            b[k] = {**b[k], "dismissed": int(time.time())}
+    db.set_state(f"blocked_sym:{mode}", b)
 
 
 _LAST_CHECK: dict = {}       # order id -> last time its status was asked (or seen in the open-orders list)

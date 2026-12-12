@@ -590,16 +590,32 @@ def plans(mode: str = "paper", status: Optional[str] = None, limit: int = 30, u=
         est, nxt = {}, None
     for p in sel:
         p["est"] = est.get(p["id"])
-    return {"plans": sel, "counts": counts, "blocked": execution.blocked_symbols(m), "next": nxt,
-            "rule_code": brokers.SINGLE_STOCK_LEV_CODE, "single_stock": sorted(execution.single_stock_etfs())}
+    used = {x for st in S.all_instances() for x in (st.trade_symbols() or [])}
+    blocked = {k: {**v, "traded": k in used} for k, v in execution.blocked_symbols(m).items()}     # still traded by a strategy?
+    return {"plans": sel, "counts": counts, "blocked": blocked, "next": nxt,
+            "rule_code": brokers.SINGLE_STOCK_LEV_CODE, "rule_codes": list(brokers.ACCOUNT_RULES), "lever_code": brokers.LEVER_LIMIT_CODE,
+            "single_stock": sorted(execution.single_stock_etfs())}
 
 
 @app.post("/api/orders/unblock")
 async def orders_unblock(request: Request, u=Depends(user)):
     b = await body(request)
     m = mode_of(b.get("mode"))
-    execution.unblock_symbols(m)
-    db.add_event("info", "orders", "Refused symbols cleared: the bot will try them again", "", mode=m)
+    syms = [str(x) for x in (b.get("symbols") or []) if x]
+    done = execution.unblock_symbols(m, syms or None, keep_rules=not b.get("rules"))
+    if done:
+        db.add_event("info", "orders", f"Refused symbols cleared: the bot will try {', '.join(done[:6])}{' …' if len(done) > 6 else ''} again", "", mode=m)
+    return {"ok": True, "cleared": done}
+
+
+@app.post("/api/orders/dismiss")
+async def orders_dismiss(request: Request, u=Depends(user)):
+    """Hide refusals from the red box; they stay blocked."""
+    b = await body(request)
+    m = mode_of(b.get("mode"))
+    syms = [str(x) for x in (b.get("symbols") or []) if x]
+    execution.dismiss_blocked(m, syms)
+    db.add_event("info", "orders", f"Refusal dismissed: {', '.join(syms)} (still not traded)", "", mode=m)
     return {"ok": True}
 
 

@@ -62,10 +62,14 @@ class BrokerRejected(BrokerError):
 
 # Webull refusals that a retry cannot fix (seen on the Webull TH test server, Oct 2026)
 SINGLE_STOCK_LEV_CODE = "OPENAPI_ONLY_UHNWE_SINGLE_STOCK_REVERSE_ETF_LIMIT"
-PERMANENT_CODES = ("OPENAPI_IS_TH_FIRST_ETF_PLACE", "OPENAPI_TICKER_IS_DENY", SINGLE_STOCK_LEV_CODE)
+LEVER_LIMIT_CODE = "OPENAPI_LEVER_REVERSE_ETF_LIMIT"        # 3x and −3x ETFs: this account may trade only 2x, −2x and −1x
+ACCOUNT_RULES = (SINGLE_STOCK_LEV_CODE, LEVER_LIMIT_CODE)  # account rules, not something to fix: shown as a quiet line
+PERMANENT_CODES = ("OPENAPI_IS_TH_FIRST_ETF_PLACE", "OPENAPI_TICKER_IS_DENY", SINGLE_STOCK_LEV_CODE, LEVER_LIMIT_CODE)
 PERMANENT_HINTS = {
     SINGLE_STOCK_LEV_CODE: "Webull Thailand allows leveraged or inverse ETFs on single stocks only for clients with 50M THB or "
                            "more. The bot holds the stock itself instead, so C2-7 Momentum 2x then works like 1x.",
+    LEVER_LIMIT_CODE: "Webull Thailand allows this account at most 2x and −2x ETFs. Strategies use 2x / −2x ETFs instead "
+                      "(ROM's bear hedge: QID, not TECS).",
     "OPENAPI_IS_TH_FIRST_ETF_PLACE": "Activate Leveraged & Inverse ETF trading for your Webull account (Webull app), then try again.",
     "OPENAPI_TICKER_IS_DENY": "Webull does not allow this symbol for your account. Choose another ETF for this strategy.",
 }
