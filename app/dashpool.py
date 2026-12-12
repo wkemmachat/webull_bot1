@@ -339,7 +339,7 @@ def build(mode: str, d: dict) -> dict:
         st = db.get_state(f"pooltrade:{mode}:{p['strategy']}") or {}
         buys = sorted({o["symbol"] for o in p["orders"] if o["side"] == "BUY"})
         sells = sorted({o["symbol"] for o in p["orders"] if o["side"] == "SELL"})
-        plans.append({"name": p["name"], "color": p.get("color"), "state": p["state"], "start_at": p["start_at"], "lots": p["lots"],
+        plans.append({"strategy": p["strategy"], "name": p["name"], "color": p.get("color"), "state": p["state"], "start_at": p["start_at"], "lots": p["lots"],
                       "interval": p["interval_min"], "buys": buys, "sells": sells,
                       "amount": st.get("amount") if buys and st.get("t", 0) >= (p["created_at"] or 0) - 600 else None})
     out["plans"] = plans

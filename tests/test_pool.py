@@ -375,3 +375,22 @@ def test_a_planned_sell_shows_in_the_next_open_lane(clean):
     assert m["status"][1] == "Sells at the next open"
     p = m["plan"]
     assert p["side"] == "SELL" and p["all"] and p["shares"] == {"BIB": 62.66} and p["lots"] == 5 and p["last"] - p["first"] == 240
+
+
+def test_next_plan_sees_a_switch_and_counts_lots(clean):
+    """12 Dec 2026: a plan that sells one ETF and buys another is a switch (TRADE): 5 lots, not 10 orders, and 'all'."""
+    import json as _j, time as _t
+    from app import db, pool as _pool
+    t0 = int(_t.time()) + 3600
+    db.run("INSERT INTO plans(mode,strategy,reason,status,created_at,start_at,target,lots,interval_min) VALUES(?,?,?,?,?,?,?,?,?)",
+           ("paper", "s1", "signal", "active", int(_t.time()), t0, _j.dumps({"USD": 0, "SSG": 1}), 5, 1))
+    pid = db.one("SELECT MAX(id) i FROM plans")["i"]
+    for side, sym in (("SELL", "USD"), ("BUY", "SSG")):
+        for k in range(5):
+            db.run("INSERT INTO orders(plan_id,mode,strategy,step,lot,lots,symbol,side,plan_qty,scheduled_at,status,retry) "
+                   "VALUES(?,?,?,?,?,?,?,?,?,?,?,0)", (pid, "paper", "s1", 0, k + 1, 5, sym, side, 25.0, t0 + 60 * k, "scheduled"))
+    p = _pool._next_plan("paper", "s1", {"USD": 124.87}, 4869.0)
+    assert p["side"] == "TRADE" and p["lots"] == 5 and p["left"] == 5 and p["all"] is True
+    assert p["sells"] == ["USD"] and p["buys"] == ["SSG"] and p["shares"] == {"USD": 124.87}
+    db.run("UPDATE orders SET status='filled' WHERE plan_id=? AND lot<=2", (pid,))
+    assert _pool._next_plan("paper", "s1", {"USD": 74.0}, 2900.0)["left"] == 3

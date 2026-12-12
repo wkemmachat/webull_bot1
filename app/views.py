@@ -391,7 +391,7 @@ def dashboard(mode):
                     "today": today, "today_pct": (today / base_today) if today is not None and base_today else None,
                     "real": real,
                     "bench_ret": (bench / series[-1]["capital"] - 1) if bench and series and series[-1]["capital"] else None},
-            "unassigned": un, "not_bot": not_bot, "series": series, "plans": active[:4], "health": rep and {"t": rep["t"], "counts": rep["counts"],
+            "unassigned": un, "not_bot": not_bot, "series": series, "plans": active[:12], "health": rep and {"t": rep["t"], "counts": rep["counts"],
                                                                                        "first": next((i for i in rep["items"] if i["status"] != "ok"), None)},
             "line": line, "next": nxt, "events": events, "logins": _logins()}
     if pool_on:                                            # Dashboard v2 (pool): see dashpool.py

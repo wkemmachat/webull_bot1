@@ -762,3 +762,20 @@ tr.dipz1, tr.dipz2 { box-shadow: none; }
 .gl-do { margin-top: 10px; font-size: 12.5px; line-height: 1.6; background: var(--panel2); border-radius: 8px; padding: 9px 12px; }
 .gl-row { grid-template-columns: minmax(0, 1.2fr) 60px 80px 80px 110px 64px 80px 70px; }
 @media (max-width: 760px) { .gl-row { grid-template-columns: minmax(0, 1fr) 62px 62px 78px 48px; } .gl-row > span:nth-child(7) { display: none; } }
+/* Next open: summary card and plans in Members now (12 Dec 2026) */
+.nx-grid { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 8px 12px; font-size: 13.5px; }
+.nx-t { font-weight: 600; color: var(--accent); }
+.nx-r { min-width: 0; line-height: 1.5; }
+.nx-l { display: block; }
+.nx-s { color: var(--warn-fg); font-weight: 600; }
+.nx-b { color: var(--ok-fg); font-weight: 600; }
+.nb-plan { grid-column: 1 / -1; margin-top: 4px; padding-top: 5px; border-top: 1px dashed var(--line); font-size: 12px; line-height: 1.5; }
+.nb-pill { font-size: 10.5px; padding: 1px 7px; margin-right: 5px; }
+.nb-sub { display: block; }
+.nb-sw { flex: none; font-size: 10.5px; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: color-mix(in srgb, var(--info) 16%, transparent); color: var(--info); }
+@media (max-width: 600px) {
+  .nx-grid { grid-template-columns: 78px minmax(0, 1fr); font-size: 13px; gap: 8px 10px; }
+  .nb-plan { font-size: 12.5px; }
+}
+.nb-lane { background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 8px; min-height: 110px; }
+@media (max-width: 600px) { .nb-lane { min-height: 0; } }

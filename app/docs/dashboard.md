@@ -148,3 +148,8 @@ US market has opened). Times are Bangkok, so a session runs from about 21:30 to 
   count); the Orders page shows why (buying power, a refused lot …).
 - On a phone, one session at a time with tabs.
 
+**Next open (12 Dec 2026).** *What happens next* is a short summary: per start time, how many plans, what is sold (with ×2
+when two members sell the same ETF, and roughly how much) and what is bought, a link down to *Members now*, the daily
+decision and free cash after. Every plan in full is in *Members now → Buys / sells at the next open*, switches included
+(a member that sells one ETF and buys another, such as a bear hedge, marked *switch*: "SELL all 124.87 USD → BUY SSG";
+its money still counts as in a trade).

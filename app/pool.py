@@ -476,7 +476,7 @@ def _next_plan(mode, sid, holdings: dict, value: float) -> dict | None:
                 "ORDER BY id DESC LIMIT 1", (mode, sid))
     if not pl:
         return None
-    o = db.rows("SELECT side, symbol, scheduled_at, status FROM orders WHERE plan_id=? ORDER BY scheduled_at", (pl["id"],))
+    o = db.rows("SELECT side, symbol, scheduled_at, status, lots FROM orders WHERE plan_id=? ORDER BY scheduled_at", (pl["id"],))
     left = [x for x in o if x["status"] in ("scheduled", "sending", "submitted")]
     if not left:
         return None
@@ -486,11 +486,15 @@ def _next_plan(mode, sid, holdings: dict, value: float) -> dict | None:
         tgt = json.loads(pl["target"] or "{}")
     except (TypeError, ValueError):
         tgt = {}
-    side = "SELL" if sells and not buys else "BUY" if buys and not sells else "TRADE"
+    side = "SELL" if sells and not buys else "BUY" if buys and not sells else "TRADE"      # TRADE: a switch (sell one, buy another)
     times = [x["scheduled_at"] for x in left if x["scheduled_at"]]
-    return {"side": side, "lots": len(o), "left": len(left), "first": min(times) if times else pl["start_at"],
-            "last": max(times) if times else pl["start_at"], "all": side == "SELL" and not any(v for v in tgt.values()),
-            "shares": {k: round(float(q), 4) for k, q in holdings.items() if k in sells}, "buys": buys, "value": round(value, 2)}
+    lots = max((x["lots"] or 1) for x in o)
+    done = len({x["scheduled_at"] for x in o}) - len({x["scheduled_at"] for x in left})      # lot times already sent
+    return {"side": side, "lots": lots, "left": max(lots - done, 0), "first": min(times) if times else pl["start_at"],
+            "last": max(times) if times else pl["start_at"],
+            "all": bool(sells) and all(not float(tgt.get(k) or 0) for k in sells),            # every share of what it sells
+            "shares": {k: round(float(q), 4) for k, q in holdings.items() if k in sells}, "buys": buys, "sells": sells,
+            "value": round(value, 2)}
 
 
 def view(mode: str) -> dict:
@@ -544,7 +548,7 @@ def view(mode: str) -> dict:
             open_pnl = None
             if in_trade and pt.get("amount"):
                 open_pnl = round(v - pt["amount"], 2)
-            plan = _next_plan(mode, s.id, H, v) if status[1] in ("Sells at the next open", "Has its money · buys at the next open") else None
+            plan = _next_plan(mode, s.id, H, v)       # any member with a plan waiting: also a switch while in a trade (12 Dec)
             members.append({**base, "status": status, "since": _since_trade(mode, s.id) if in_trade else None, "open_pnl": open_pnl, "plan": plan,
                             "pnl_joined": round(vv["pnl"] - (m.get("pnl0") or 0), 2), "joined": m.get("joined"),
                             "wait": wait})

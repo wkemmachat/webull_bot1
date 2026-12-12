@@ -196,17 +196,42 @@
   }
 
   function nextCard(d) {
-    const ds = d.dash, plans = ds.plans || [];
+    // 12 Dec 2026: a short summary of the next open; each plan in full is in Members now ("Buys / sells at the next open")
+    const ds = d.dash, plans = ds.plans || [], pv = ds.pool;
+    const mem = Object.fromEntries(pv.members.map((m) => [m.id, m]));
     const dec = (d.next || []).find((n) => /Daily decision/.test(n.title));
-    const rows = [];
-    if (dec) rows.push([U.dt(dec.t).replace('Today ', ''), 'After the US close the bot decides each member\'s signal; LINE tells you any buy or sell.']);
-    plans.forEach((p) => rows.push([p.start_at ? U.dt(p.start_at).replace('Today ', '') : 'Now',
-      `<b>${p.buys.length ? 'Buy' : 'Sell'} ${U.esc((p.buys.length ? p.buys : p.sells).join(', '))}</b> · ${short(p.name)}${p.amount ? ' · ' + U.usd(p.amount, 0) : ''} · ${p.lots} lot${p.lots > 1 ? 's' : ''}${p.state === 'queued' ? '' : ' · running'}`]));
+    const groups = [];
+    plans.forEach((p) => {
+      const k = p.start_at || 0;
+      let g = groups.find((x) => x.t === k);
+      if (!g) groups.push(g = { t: k, plans: [] });
+      g.plans.push(p);
+    });
+    const count = (arr) => { const c = {}; arr.forEach((x) => { c[x] = (c[x] || 0) + 1; }); return Object.entries(c).map(([k, n]) => U.esc(k) + (n > 1 ? ' ×' + n : '')).join(', '); };
+    let back = 0;
+    const rows = groups.map((g) => {
+      const sells = [], buys = [];
+      let val = 0;
+      g.plans.forEach((p) => {
+        sells.push(...p.sells); buys.push(...p.buys);
+        const m = mem[p.strategy];
+        if (m && p.sells.length) val += m.value || 0;
+        if (m && m.plan && m.plan.side === 'SELL' && m.plan.all) back += m.value || 0;
+      });
+      const when = g.t ? U.dt(g.t).replace('Today ', '') : 'Now';
+      const run = g.plans.some((p) => p.state !== 'queued');
+      return [when, `<b>${g.plans.length} plan${g.plans.length > 1 ? 's' : ''} at the open${run ? ' · running' : ''}</b>
+        ${sells.length ? `<span class="nx-l"><span class="nx-s">Sell</span> ${count(sells)}${val > 0.5 ? ` <span class="muted">≈ ${U.usd(val, 0)}</span>` : ''}</span>` : ''}
+        ${buys.length ? `<span class="nx-l"><span class="nx-b">Buy</span> ${count(buys)}${sells.length ? ' <span class="muted">with the sale money</span>' : ''}</span>` : ''}
+        <a class="nx-l small" href="#members-now" data-pa="members">See each plan in Members now ↓</a>`];
+    });
     if (!plans.length) rows.push(['', '<span class="muted">No orders planned for the next open.</span>']);
-    const inT = ds.pool.members.filter((m) => m.value > 0.5).length;
-    rows.push(['After', `Free cash ${U.usd(ds.pool.free, 0)} · next trade gets ${ds.pool.slot_pct}% = ${U.usd(ds.pool.slot_usd, 0)}${inT ? ` · ${inT} trade${inT > 1 ? 's' : ''} open` : ''}`]);
+    if (dec) rows.push([U.dt(dec.t).replace('Today ', ''), 'After the US close the bot decides each member\'s signal; LINE tells you any buy or sell.']);
+    const free = pv.free + back;
+    const inT = pv.members.filter((m) => m.value > 0.5 && !(m.plan && m.plan.side === 'SELL' && m.plan.all)).length;
+    rows.push(['After', `Free cash ${back > 0.5 ? '≈ ' : ''}${U.usd(free, 0)} · next trade gets ${pv.slot_pct}% ≈ ${U.usd(pv.slot_usd, 0)}${inT ? ` · ${inT} trade${inT > 1 ? 's' : ''} open` : ''}`]);
     return `<section class="card col" style="gap:10px"><div class="eyebrow">What happens next · Bangkok time</div>
-      <div style="display:grid;grid-template-columns:92px 1fr;gap:6px 12px;font-size:13.5px">${rows.map((r) => `<span class="num" style="font-weight:600;color:var(--accent)">${r[0]}</span><span>${r[1]}</span>`).join('')}</div>
+      <div class="nx-grid">${rows.map((r) => `<span class="num nx-t">${r[0]}</span><span class="nx-r">${r[1]}</span>`).join('')}</div>
       <a class="small" href="#/orders" style="margin-top:auto">Orders and schedule →</a></section>`;
   }
 
@@ -251,11 +276,11 @@
   }
 
   function board(pv) {
-    const lane = (title, list, emptyText, total) => `<div style="background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px;min-height:110px">
+    const lane = (title, list, emptyText, total) => `<div class="nb-lane">
       <div class="row sb tiny" style="text-transform:uppercase;letter-spacing:.05em;color:var(--muted);padding:2px 4px"><span>${title} · ${list.length}</span>${total ? `<span class="num">${total}</span>` : ''}</div>
       ${list.length ? `<div class="grid" style="--min:190px;gap:8px">${list.map(card).join('')}</div>` : `<div class="muted small" style="padding:4px 6px">${emptyText}</div>`}</div>`;
     const card = (m) => `<a href="#/strategies/${m.id}" style="color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 11px;font-size:13px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px">
-      <span class="row" style="gap:7px;flex-wrap:nowrap;font-weight:600;min-width:0">${U.dot(m.color, 9)}<span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${short(m.name)}</span></span>
+      <span class="row" style="gap:7px;flex-wrap:nowrap;font-weight:600;min-width:0">${U.dot(m.color, 9)}<span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${short(m.name)}</span>${m.plan && m.plan.side === 'TRADE' ? '<span class="nb-sw">switch</span>' : ''}</span>
       <span class="num" style="font-weight:600">${m.value > 0.5 ? U.usd(m.value, 0) : ''}</span>
       <span class="muted tiny">${U.esc(m.etf || '')}${m.since ? ' · since ' + U.day(m.since) : ''}${/group cap/.test(m.status[1]) ? ' · group cap' : /partial/.test(m.status[1]) ? ' · partial' : /fresh buy/.test(m.status[1]) ? ' · ' + U.esc(m.status[1].toLowerCase()) : ''}</span>
       <span class="num tiny ${U.cls(m.open_pnl)}">${m.open_pnl != null ? U.sgnUsd(m.open_pnl, 0) : ''}</span>${planLine(m)}</a>`;
@@ -263,26 +288,29 @@
     const planLine = (m) => {                               // 3 Dec 2026: what the next open does for this member
       const p = m.plan;
       if (!p) return '';
-      const sell = p.side === 'SELL';
-      const what = sell ? (p.all ? 'all ' : '') + Object.entries(p.shares).map(([k, q]) => `${+q.toFixed(2)} ${U.esc(k)}`).join(' + ')
-        : 'buy ' + p.buys.map(U.esc).join(' + ');
+      const sell = p.side === 'SELL', sw = p.side === 'TRADE';               // TRADE: a switch, sell one ETF and buy another
+      const held = Object.entries(p.shares).map(([k, q]) => `${+q.toFixed(2)} ${U.esc(k)}`).join(' + ') || (p.sells || []).map(U.esc).join(' + ');
+      const sellTxt = `<span class="pill warn nb-pill">SELL</span>${p.all ? 'all ' : ''}${held}`;
+      const buyTxt = `<span class="pill ok nb-pill">BUY</span>${p.buys.map(U.esc).join(' + ')}`;
+      const what = sw ? `${sellTxt} <span class="muted">→</span> ${buyTxt}` : sell ? sellTxt : buyTxt;
       const when = `${p.lots} lot${p.lots > 1 ? 's' : ''} ${hm(p.first)}${p.last > p.first ? '–' + hm(p.last) : ''}${p.left < p.lots ? ` · ${p.lots - p.left} done` : ''}`;
-      return `<span style="grid-column:1 / -1;margin-top:4px;padding-top:5px;border-top:1px dashed var(--line);font-size:12px;line-height:1.45">
-        <span class="pill ${sell ? 'warn' : 'ok'}" style="font-size:10.5px;padding:1px 7px;margin-right:6px">${sell ? 'SELL' : 'BUY'}</span>${what}
-        <span class="muted" style="display:block">${when}${sell ? ' · ' + U.esc((m.label || '').replace(/^OUT · /, 'signal: out · ')) : ''}</span>
-        ${sell ? '<span class="muted" style="display:block">money goes back to the pool</span>' : ''}</span>`;
+      const why = sw ? U.esc((m.label || '').replace(/^IN · /, '')) || 'switches what it holds' : sell ? U.esc((m.label || '').replace(/^OUT · /, 'signal: out · ')) : '';
+      return `<span class="nb-plan">${what}
+        <span class="muted nb-sub">${when}${why ? ' · ' + why : ''}</span>
+        ${sell && p.all ? '<span class="muted nb-sub">money goes back to the pool</span>' : sw ? '<span class="muted nb-sub">stays in a trade · the sale money buys ' + p.buys.map(U.esc).join(' + ') + '</span>' : ''}</span>`;
     };
     const st = (m) => m.status[1];
-    const inT = pv.members.filter((m) => /^In a trade/.test(st(m)));
-    const buy = pv.members.filter((m) => /buys at the next|Sells at the next/.test(st(m)));
+    const buy = pv.members.filter((m) => m.plan || /buys at the next|Sells at the next/.test(st(m)));   // every plan, switches too
+    const inT = pv.members.filter((m) => /^In a trade/.test(st(m)) && !buy.includes(m));
     const wait = pv.members.filter((m) => /waits for money/.test(st(m)));
     const back = pv.members.filter((m) => /Trade ended|Selling/.test(st(m)));
     const none = pv.members.filter((m) => !inT.includes(m) && !buy.includes(m) && !wait.includes(m) && !back.includes(m));
-    const inUsd = inT.reduce((a, m) => a + m.value, 0);
-    return `<section class="card col" style="gap:12px">
+    const sw = buy.filter((m) => m.plan && m.plan.side === 'TRADE' && m.value > 0.5), swN = sw.length;
+    const inUsd = inT.concat(sw).reduce((a, m) => a + m.value, 0);   // a switch stays in a trade: its money counts here
+    return `<section class="card col" style="gap:12px" id="members-now">
       <div class="row sb" style="flex-wrap:wrap;gap:8px"><div><h2 class="h2">Members now</h2><div class="muted small">Where each of the ${pv.members.length} members is · money goes out to a trade and back to the pool</div></div><a class="small" href="#/money">Manage the pool →</a></div>
       <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">
-        ${lane('In a trade', inT, 'No member is in a trade.', inT.length ? `${U.usd(inUsd, 0)} · ${pv.total ? Math.round(inUsd / pv.total * 100) : 0}%` : '')}
+        ${lane('In a trade', inT, swN ? `${swN} more in a trade, switching at the next open: see Buys / sells` : 'No member is in a trade.', inUsd > 0.5 ? `${U.usd(inUsd, 0)} · ${pv.total ? Math.round(inUsd / pv.total * 100) : 0}%` : '')}
         ${lane('Buys / sells at the next open', buy, 'No buy or sell planned.')}
         ${lane('Waiting for money', wait, 'None — free cash covers the next trades.')}
         ${lane('Money coming back', back, 'None. When a trade ends, its money goes back to the pool.')}
@@ -722,6 +750,7 @@
       if (k === 'add') V.fundDialog('in', load);
       else if (k === 'why') { e.preventDefault(); const t = el.querySelector('#pool-bt'); if (t) t.scrollIntoView({ behavior: 'smooth' }); }
       else if (k === 'gap') { const t = el.querySelector('#rvb'); if (t) t.scrollIntoView({ behavior: 'smooth' }); }
+      else if (k === 'members') { e.preventDefault(); const t = el.querySelector('#members-now'); if (t) t.scrollIntoView({ behavior: 'smooth' }); }
       else if (k === 'plan' || k === 'work') { e.preventDefault(); const t = el.querySelector(k === 'plan' ? '#xr' : '#xr-work'); if (t) t.scrollIntoView({ behavior: 'smooth' }); }
       else if (k === 'done') U.busy(x, async () => { await U.api('/api/pool/month_done', { body: { mode } }); U.toast('Done for this month'); load(); });
       else if (k === 'keep') U.busy(x, async () => { await U.api('/api/pool/keep', { body: { mode, strategy: x.dataset.sid } }); U.toast('Kept: shows again if it falls 5 points further'); load(); });
