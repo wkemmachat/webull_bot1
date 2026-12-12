@@ -132,6 +132,7 @@ def split_text(k) -> str:
 
 
 REF_MAX_AGE = 1800        # a price older than 30 minutes when the lot was sent is not a fair "our price"
+LAST_MAX_AGE = 120        # … and a last trade (no bid and ask) older than 2 minutes is not either (from 13 Dec 2026)
 MIN_VERDICT = 20          # fills with our price before an ETF gets a verdict
 CHEAP, COSTLY = 0.001, 0.003
 
@@ -140,13 +141,15 @@ def _arrivals(mode, since_ts: int) -> dict:
     """(plan, lot, symbol, side) → the price the bot saw when it FIRST sent that lot. A retry keeps the first try's price,
     so re-pricing a lot that did not fill counts as a cost."""
     out = {}
-    for r in db.rows("SELECT plan_id, lot, symbol, side, ref_price, ref_time, COALESCE(submitted_at, updated_at) t FROM orders "
+    for r in db.rows("SELECT plan_id, lot, symbol, side, ref_price, ref_time, ref_kind, COALESCE(submitted_at, updated_at) t FROM orders "
                      "WHERE mode=? AND ref_price>0 AND COALESCE(submitted_at, updated_at)>=? ORDER BY retry, id",
                      (mode, since_ts - 86400)):
         k = (r["plan_id"], r["lot"], r["symbol"], r["side"])
         if k in out:
             continue
         fresh = not r["ref_time"] or not r["t"] or r["t"] - r["ref_time"] <= REF_MAX_AGE
+        if r["ref_kind"] == "last" and r["ref_time"] and r["t"] and r["t"] - r["ref_time"] > LAST_MAX_AGE:
+            fresh = False                               # no bid and ask, only an old last trade (11 Dec: BIB's was 0.7% off the market)
         out[k] = r["ref_price"] if fresh else None
     return out
 

@@ -61,7 +61,10 @@ and Webull test; Paper only when no real mode is on). LINE alerts → *Weekly re
     (the middle of bid and ask when the quote has both, else the last trade). This is the real cost of trading on top of
     Webull's fee: spread, limit offset and re-pricing a lot that did not fill. The backtests count the fee only, so this is
     what Live pays that the backtest does not. A price older than 30 minutes when the lot was sent is not used (a thin ETF
-    with no recent trade). The costliest fill of the week is named when it cost more than 0.30%.
+    with no recent trade). From 13 Dec 2026 a price that is only a last trade (no bid and ask) counts only when the trade was
+    under 2 minutes old: on 11 Dec BIB's was 0.7% off the market, which made BIB read 0.92% when the market-wide quote put
+    its cost nearer 0.1–0.35% a lot. Earlier fills of thin ETFs may read too high. The costliest fill of the week is named
+    when it cost more than 0.30%.
   - **Timing vs the open**: the fill against that day's opening price, where the daily backtests trade. It mostly shows how
     the market moved in the minutes after 09:30 (in November 2026 Live filled 0.5% *better* than the open, because prices
     fell after the open), so it is luck, not a cost of the ETF. The stored opening prices are split-adjusted, so a fill

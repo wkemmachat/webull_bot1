@@ -666,7 +666,7 @@ async def exec_settings_save(request: Request, u=Depends(user)):
     d = b.get("defaults") or {}
     allowed = {"exec_lots", "exec_interval_min", "exec_start_mode", "exec_start_time", "exec_exit_mode", "exec_session",
                "exec_limit_offset_pct", "exec_sell_offset_pct", "exec_retries", "exec_min_lot_usd", "exec_min_trade_usd", "exec_max_order_usd", "new_money_start",
-               "exec_fractional_paper", "exec_fractional_test", "exec_fractional_live", "exec_cross"}
+               "exec_fractional_paper", "exec_fractional_test", "exec_fractional_live", "exec_cross", "exec_gap_wait_pct"}
     upd = {k: str(v) for k, v in d.items() if k in allowed}
     try:
         if "exec_lots" in upd and not (1 <= int(upd["exec_lots"]) <= 60):
@@ -679,6 +679,8 @@ async def exec_settings_save(request: Request, u=Depends(user)):
             raise ValueError("Limit offset: 0 to 2%")
         if "exec_sell_offset_pct" in upd and not (0 <= float(upd["exec_sell_offset_pct"]) <= 3):
             raise ValueError("Price room for sells: 0 to 3%")
+        if "exec_gap_wait_pct" in upd and not (0 <= float(upd["exec_gap_wait_pct"]) <= 20):
+            raise ValueError("Wait when the quote gap is above: 0 (off) to 20%")
         if "exec_cross" in upd and upd["exec_cross"] not in ("0", "1"):
             raise ValueError("Settle inside the bot: '0' or '1'")
         if "new_money_start" in upd and upd["new_money_start"] not in ("now", "buy"):

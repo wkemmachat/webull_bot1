@@ -66,7 +66,7 @@ def exec_cfg(strat, settings=None) -> dict:
     base.update({"offset": _f(s.get("exec_limit_offset_pct"), 0.10) / 100, "sell_offset": _f(s.get("exec_sell_offset_pct"), 0.5) / 100,
                  "retries": int(_f(s.get("exec_retries"), 3)),
                  "min_lot_usd": _f(s.get("exec_min_lot_usd"), 200), "min_trade_usd": _f(s.get("exec_min_trade_usd"), 100),
-                 "max_order_usd": _f(s.get("exec_max_order_usd"), 25000)})
+                 "max_order_usd": _f(s.get("exec_max_order_usd"), 25000), "gap_wait": _f(s.get("exec_gap_wait_pct"), 3.0) / 100})
     return base
 
 
@@ -409,6 +409,50 @@ def ref_price(q: dict, now) -> tuple:
     if px <= 0:
         return None, None
     return round(px, 4), int(q.get("time") or now.timestamp())
+
+
+GAP_WAIT_S = 60          # a lot that meets a blown-out quote waits this long, then looks again …
+GAP_WAIT_MAX = 5         # … at most this many times, then goes out as usual
+
+
+def quote_gap(q: dict):
+    """(gap as a fraction of the middle, bid, ask) when the quote has a real bid and ask, else (None, None, None)."""
+    try:
+        bid, ask = float(q.get("bid") or 0), float(q.get("ask") or 0)
+    except (TypeError, ValueError):
+        return None, None, None
+    if bid <= 0 or ask < bid:
+        return None, None, None
+    return (ask - bid) / ((ask + bid) / 2), bid, ask
+
+
+def gap_wait(mode, o, q, cfg, now) -> bool:
+    """Blow-out guard (12 Dec 2026): thin ETFs' quotes blow out for a few seconds (LTL 22.41 / 23.87 at 10:00 on 2 Dec, back to
+    23.10 / 23.15 three seconds later). When a lot is due and the gap is above the setting, it waits a minute and looks again
+    (at most GAP_WAIT_MAX times, then it goes out as usual). Returns True when the lot waits. Busy ETFs never get near it."""
+    lim = float(cfg.get("gap_wait") or 0)
+    if lim <= 0:
+        return False
+    gap, bid, ask = quote_gap(q)
+    k = f"gapwait:{o['id']}"
+    n = int(db.get_state(k) or 0)
+    if gap is None or gap <= lim:
+        if n:
+            db.add_event("info", "orders", f"{o['symbol']} lot {o['lot']}/{o['lots']} sent: quote gap {gap * 100:.1f}% ({bid:,.2f} / {ask:,.2f})"
+                         if gap is not None else f"{o['symbol']} lot {o['lot']}/{o['lots']} sent", f"after waiting {n} min for a normal quote",
+                         strategy=o["strategy"], mode=mode)
+            db.set_state(k, None)
+        return False
+    if n >= GAP_WAIT_MAX:
+        db.add_event("warn", "orders", f"{o['symbol']} lot {o['lot']}/{o['lots']} sent after {n} min: quote gap still {gap * 100:.1f}%",
+                     f"{bid:,.2f} / {ask:,.2f}", strategy=o["strategy"], mode=mode)
+        db.set_state(k, None)
+        return False
+    db.set_state(k, n + 1)
+    db.run("UPDATE orders SET scheduled_at=? WHERE id=?", (int(now.timestamp()) + GAP_WAIT_S, o["id"]))
+    db.add_event("info", "orders", f"{o['symbol']} lot {o['lot']}/{o['lots']} waited 1 min: quote gap {gap * 100:.1f}% ({bid:,.2f} / {ask:,.2f})",
+                 f"Wait {n + 1} of {GAP_WAIT_MAX}; the setting is {lim * 100:g}% (Settings → Execution)", strategy=o["strategy"], mode=mode)
+    return True
 
 
 def lot_limit(o, q, side, offset, now):
@@ -920,6 +964,7 @@ def send_due(mode, now, broker, settings, positions=None, acct=None):
             off = max(c_["offset"], c_["sell_offset"]) if o["side"] == "SELL" else c_["offset"]
             limit = lot_limit(o, q, o["side"], off, now)
             ref_px, ref_t = ref_price(q, now)
+            ref_kind = "mid" if quote_gap(q)[0] is not None else "last"
             rl = rest_of(plan, o["symbol"], o["side"])
             if rl:
                 if now.timestamp() >= float(rl.get("until") or 0):
@@ -927,6 +972,9 @@ def send_due(mode, now, broker, settings, positions=None, acct=None):
                            ("its day (day limit) is over", int(time.time()), o["id"]))
                     continue
                 limit = round(float(rl["limit"]), 2)            # a day limit: this price, not the market's
+            elif gap_wait(mode, o, q, c_, now):
+                _release(o["id"])
+                continue
         except Exception as e:
             _release(o["id"])
             log.warning("no price for %s: %s (next minute)", o["symbol"], e)
@@ -974,8 +1022,8 @@ def send_due(mode, now, broker, settings, positions=None, acct=None):
             continue
         if is_fraction(qty) and qty < 1:
             limit = _marketable(q, o["side"], limit)           # Webull: under one share only at a marketable price
-        db.run("UPDATE orders SET qty=?, limit_price=?, ref_price=?, ref_time=?, updated_at=? WHERE id=?",
-               (qty, limit, ref_px, ref_t, int(time.time()), o["id"]))
+        db.run("UPDATE orders SET qty=?, limit_price=?, ref_price=?, ref_time=?, ref_kind=?, updated_at=? WHERE id=?",
+               (qty, limit, ref_px, ref_t, ref_kind, int(time.time()), o["id"]))
         if o["lot"] == 1 and o["step"] in (0, 1) and o["retry"] == 0:
             first = db.one("SELECT COUNT(*) n FROM orders WHERE plan_id=? AND status NOT IN ('scheduled','skipped')", (o["plan_id"],))["n"]
             if first <= 1:

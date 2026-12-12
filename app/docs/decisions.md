@@ -9,10 +9,15 @@
   volatility at or below its 90th percentile of a year); the optional volatility cap left out. Both funds changed index in
   March 2023, so their backtests use 2 × XLP / 2 × XLC before that. Bot backtests match the research within about a point
   (UGE 10 years 15.8% / −27.1%; LTL 5 years 24.7% / −24.1%). New exposure groups: Consumer staples, Communication services.
-  Added with no money and not in the pool; LINE on. **Order handling unchanged:** a limit inside the bid-ask gap (¾ of the
-  gap, then the ask after 3 minutes) was checked against the 8 Live thin-fund orders since 1 Dec that met a gap above 0.6%:
-  it would have cost 0.11–0.36% against the bot's actual 0.07%, because the gap at the bell closes within minutes and the
-  bot's 1-minute lots already catch it.
+  Added with no money and not in the pool; LINE on.
+- **Quote blow-out guard; truer trading cost** (12 Dec 2026, your request: "make sure we get a better price both buy and
+  sell"): a lot that meets a bid-ask gap above 3% (Execution setting) waits a minute and looks again, up to 5 times. Thin
+  ETFs' blow-outs last seconds (LTL 22.41 / 23.87 → 23.10 / 23.15 three seconds later; UGE 21.15 / 22.21 → 21.87 / 21.92 a
+  minute later), so both buys and sells avoid paying up to about 3%; normal gaps at the bell (0.9–2.1%) never trigger it.
+  Not adopted: a limit inside the gap (¾ of it, then the ask after 3 minutes) at every wide bell quote — on the 8 Live
+  thin-fund orders since 1 Dec the price moves during the lots were larger than the difference, so it could not be shown
+  better than today's 1-minute lots. Trading cost by ETF now leaves out lots whose price was only a last trade over
+  2 minutes old (BIB read 0.92%; against the market-wide quote about 0.1–0.35% a lot).
 - **EET Strategy 1 + fast sell added** (12 Dec 2026, EET research rounds 1–4, your request): new type `dollar_credit_calm`
   ([page](#/docs/strategy-eet-s1f)). Holds EET while DXY is below its 200-day average or below its level 126 days ago,
   LQD ÷ IEF is above its 150-day average and EEM's 20-day volatility is at or below its 95th percentile of a year; a failed

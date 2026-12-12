@@ -278,6 +278,7 @@
           <span class="muted small">Verdict after ${min} fills: Cheap under 0.10% · Watch 0.10–0.30% · Costly over 0.30% a fill</span></div>
         <div class="tw hide-s"><table class="t"><thead><tr><th>ETF</th><th class="r">Fills</th><th class="r">Traded</th><th class="r">Cost vs our price</th><th class="r">Timing vs open</th><th class="r">Verdict</th></tr></thead>
           <tbody>${E.map(row).join('')}</tbody></table></div>
+        <div class="muted small">From 13 Dec 2026 a fill counts only when the bot saw a real bid and ask, or a trade from the last 2 minutes. Earlier fills of thin ETFs may read too high: the bot's price could be an old last trade (BIB's was 0.7% off the market on 11 Dec).</div>
         <div class="srows show-s">${E.map((e) => { const v = VERDICT[e.verdict]; return `<div>
           <span><b>${U.esc(e.symbol)}</b> <span class="muted small">${e.fills} fills · ${U.usd(e.traded, 0)}</span></span>
           <span>${v ? U.pill(v[0], v[1]) : `<span class="muted small nowrap">${e.arr_fills || 0} of ${min}</span>`}</span>

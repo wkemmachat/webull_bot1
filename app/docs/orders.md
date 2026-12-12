@@ -12,6 +12,11 @@ A **plan** moves one strategy from what it holds to its target.
   strategy's free cash and how far each symbol is from target, so the last lot uses what is left.
 - **Limit price**: ask + 0.10% for buys, bid − 0.5% for sells (Execution → Price room for sells). Unfilled lots are cancelled after the interval and re-sent at a fresh
   price, up to 3 times; then the lot is marked failed and LINE tells you (critical).
+- **Quote blow-outs** (Execution → Wait when the quote gap is above, default 3%, from 12 Dec 2026): a thin ETF's quote can blow
+  out for a few seconds (LTL 22.41 / 23.87 at 10:00 on 2 Dec, back to 23.10 / 23.15 three seconds later). A lot that meets a
+  bid-ask gap above the setting waits a minute and looks again, up to 5 times, then goes out as usual; the Logs show each
+  wait. Normal gaps, even at the bell (0.9–2.1% on LTL, UGE, BIB and MAGX), never trigger it, and busy ETFs never get near it.
+  0 = off.
 - **Small plans** use fewer lots so each lot is at least $200 (Execution → Smallest lot).
 - **Fractional shares** (Execution → Fractional shares, on for Live since 27 Oct 2026): lots buy whole shares and the last lot of
   each ETF adds the leftover fraction; exits sell fractions too. Fractions use 2 decimals (33.62), as Webull reports them.
