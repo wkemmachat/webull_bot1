@@ -23,6 +23,7 @@ P&L still counts what it was given and what it gave back. No LINE message: the s
 from __future__ import annotations
 
 import json
+import re
 import logging
 import math
 import threading
@@ -76,6 +77,44 @@ def is_member(mode: str, sid: str, c: dict | None = None) -> bool:
 # ---------------------------------------------------------------- strategy facts
 def parking(s) -> set:
     return idle._parking(s)
+
+
+GOLD = {"GLD", "IAU", "GLDM", "SGOL", "AAAU", "BAR"}
+_PCT = re.compile(r"(\d+(?:\.\d+)?)% ([A-Z][A-Z0-9.]{1,6})")
+
+
+def pool_label(label: str | None, park: set) -> tuple:
+    """A strategy's signal label as the pool carries it out (12 Dec 2026): the gold / T-bill parking parts are not bought
+    in a pool, so they come out of the label and a note says that money stays in the pool's cash.
+    'HEDGE · 50% QID + 18% GLD, rest cash' → ('HEDGE · 50% QID, rest cash', "gold part (18%) stays in the pool's cash")."""
+    if not label or not park:
+        return label, None
+    head, sep, rest = label.partition(" · ")
+    if not sep:
+        head, rest = "", label
+    parked = [(m.group(1), m.group(2)) for m in _PCT.finditer(rest) if m.group(2) in park]
+    if not parked:
+        return label, None
+    for pct, sym in parked:
+        tok = re.escape(f"{pct}% {sym}")
+        rest, n = re.subn(rf"\s*\+\s*{tok}", "", rest, count=1)
+        if not n:
+            rest, n = re.subn(rf"{tok}\s*\+\s*", "", rest, count=1)
+        if not n:
+            rest = re.sub(tok, "", rest, count=1)
+    left = [m.group(2) for m in _PCT.finditer(rest)]
+    if left and all(x.lower() == "cash" for x in left) or not left:
+        rest = re.sub(r"\d+(?:\.\d+)?% cash", "cash", rest)
+    rest = re.sub(r"^\s*[,+]\s*", "", rest).strip()
+    if not left:
+        rest = re.sub(r"^rest cash\b", "cash", rest)
+    if not rest or rest.startswith("("):
+        rest = ("cash " + rest).strip()
+    g = sum(sym in GOLD for _p, sym in parked)
+    kind = "gold" if g == len(parked) else "T-bill" if not g else "gold and T-bill"
+    total = sum(float(p) for p, _s in parked)
+    note = f"{kind} part ({total:g}%) stays in the pool's cash"
+    return (f"{head} · {rest}" if head else rest), note
 
 
 def main_symbol(s) -> str | None:
@@ -520,8 +559,9 @@ def view(mode: str) -> dict:
         park_only = bool(H) and all(sym in parking(s) for sym in H)
         wait = db.get_state(f"poolwait:{mode}:{s.id}")
         pt = db.get_state(f"pooltrade:{mode}:{s.id}") or {}
+        lab, lab_note = pool_label(st.get("label"), parking(s))          # what the pool does: no gold / T-bill parking
         base = {"id": s.id, "name": s.name, "color": s.color, "etf": main_symbol(s), "group": g, "group_label": group_label(g), "value": round(v, 2),
-                "pct": (v / T) if T > 0 else None, "state": st.get("state"), "label": st.get("label"), "wants": bool(tgt),
+                "pct": (v / T) if T > 0 else None, "state": st.get("state"), "label": lab, "label_note": lab_note, "wants": bool(tgt),
                 "control": (s.row or {}).get("control")}
         if s.id in c["members"]:
             m = c["members"][s.id]

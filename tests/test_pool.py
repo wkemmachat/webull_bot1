@@ -394,3 +394,15 @@ def test_next_plan_sees_a_switch_and_counts_lots(clean):
     assert p["sells"] == ["USD"] and p["buys"] == ["SSG"] and p["shares"] == {"USD": 124.87}
     db.run("UPDATE orders SET status='filled' WHERE plan_id=? AND lot<=2", (pid,))
     assert _pool._next_plan("paper", "s1", {"USD": 74.0}, 2900.0)["left"] == 3
+
+
+def test_pool_label_takes_out_parking_the_pool_does_not_buy():
+    from app.pool import pool_label
+    P = {"GLD", "BIL"}
+    assert pool_label("HEDGE · 50% QID + 18% GLD, rest cash", P) == ("HEDGE · 50% QID, rest cash", "gold part (18%) stays in the pool's cash")
+    assert pool_label("HEDGE · 33% QID + 50% GLD, rest cash", P)[0] == "HEDGE · 33% QID, rest cash"
+    assert pool_label("OUT · 50% GLD + 50% cash (jumpy)", P) == ("OUT · cash (jumpy)", "gold part (50%) stays in the pool's cash")
+    assert pool_label("OUT · 100% GLD", P)[0] == "OUT · cash" and pool_label("IN · 60% ROM + 40% GLD", P)[0] == "IN · 60% ROM"
+    assert pool_label("OUT · 30% BIL + 20% GLD, rest cash", P) == ("OUT · cash", "gold and T-bill part (50%) stays in the pool's cash")
+    assert pool_label("IN · 100% USD · one-day dip buy", P) == ("IN · 100% USD · one-day dip buy", None)
+    assert pool_label("OUT · cash", P) == ("OUT · cash", None) and pool_label(None, P) == (None, None)

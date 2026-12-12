@@ -297,7 +297,8 @@
       const why = sw ? U.esc((m.label || '').replace(/^IN · /, '')) || 'switches what it holds' : sell ? U.esc((m.label || '').replace(/^OUT · /, 'signal: out · ')) : '';
       return `<span class="nb-plan">${what}
         <span class="muted nb-sub">${when}${why ? ' · ' + why : ''}</span>
-        ${sell && p.all ? '<span class="muted nb-sub">money goes back to the pool</span>' : sw ? '<span class="muted nb-sub">stays in a trade · the sale money buys ' + p.buys.map(U.esc).join(' + ') + '</span>' : ''}</span>`;
+        ${sell && p.all ? '<span class="muted nb-sub">money goes back to the pool</span>' : sw ? '<span class="muted nb-sub">stays in a trade · the sale money buys ' + p.buys.map(U.esc).join(' + ') + '</span>' : ''}
+        ${m.label_note ? `<span class="muted nb-sub">${U.esc(m.label_note)}</span>` : ''}</span>`;
     };
     const st = (m) => m.status[1];
     const buy = pv.members.filter((m) => m.plan || /buys at the next|Sells at the next/.test(st(m)));   // every plan, switches too

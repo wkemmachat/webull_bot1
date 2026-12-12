@@ -153,3 +153,6 @@ when two members sell the same ETF, and roughly how much) and what is bought, a 
 decision and free cash after. Every plan in full is in *Members now → Buys / sells at the next open*, switches included
 (a member that sells one ETF and buys another, such as a bear hedge, marked *switch*: "SELL all 124.87 USD → BUY SSG";
 its money still counts as in a trade).
+In the pool views a member's signal label shows what the pool does: gold or T-bill parking parts are taken out (the pool
+does not park, 28 Nov 2026) and a note says that money stays in the pool's cash, e.g. "HEDGE · 50% QID, rest cash · gold
+part (18%) stays in the pool's cash". The strategy's own page keeps its full signal.
