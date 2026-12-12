@@ -255,6 +255,20 @@ DEFAULTS = [
     ("eet_s1f", "dollar_credit_calm", "EET · Dollar + credit + calm, fast sell (S1 + fast sell)", "#0B7285",
      {"trade": "EET", "dollar_ma": 200, "dollar_back": 126, "credit_ma": 150, "vol_days": 20, "calm_pct": 95.0, "calm_lookback": 252,
       "slow_days": 3, "real_from": "2009-06-04", "model_cost_pct": 4.0, "cash_buffer_pct": 1.0, "rebalance_band_pct": 20.0}, {}),
+    # 12 Dec 2026 UGE research rounds 1–3, Half in each (1+ and 2+): two halves set back to equal each January. 1+: SPY SMA50 >
+    # SMA250 and XLP 60-day vol < 20%; 2+: SMA50 > SMA200, calm, and LQD/IEF vs SMA150 with a ±0.5% band; on other days XLP
+    # RSI(2) < 15 dips below its SMA200 (out at a close above the day before's high or after 5 days). Added with no money, not
+    # in the pool, LINE on.
+    ("uge_half", "staples_half", "UGE · Half in each: S&P cross + calm staples, credit band, RSI dips (1+ and 2+)", "#2F9E44",
+     {"trade": "UGE", "fast": 50, "slow1": 250, "slow2": 200, "vol_days": 60, "vol_cap": 20.0, "credit_ma": 150, "credit_band": 0.5,
+      "rsi_len": 2, "rsi_buy": 15.0, "dip_ma": 200, "dip_days": 5, "share1": 50.0, "real_from": "2023-03-20", "model_cost_pct": 3.9,
+      "cash_buffer_pct": 1.0, "rebalance_band_pct": 20.0}, {}),
+    # 12 Dec 2026 LTL research rounds 1–4, Strategy 2: XLC above its SMA200 (3 closes in a row to switch on or off) and XLC's
+    # 20-day volatility at or below its 90th percentile of 252 days (acts at once) → 100% LTL; cash otherwise. The optional
+    # volatility cap was left out (your choice). Added with no money, not in the pool, LINE on.
+    ("ltl_s2", "trend_confirm_calm", "LTL · Confirmed XLC trend + calm (Strategy 2)", "#7048E8",
+     {"trade": "LTL", "signal": "XLC", "ma_days": 200, "confirm": 3, "vol_days": 20, "calm_pct": 90.0, "calm_lookback": 252,
+      "real_from": "2023-03-20", "model_cost_pct": 3.5, "cash_buffer_pct": 1.0, "rebalance_band_pct": 20.0}, {}),
 ]
 # Earlier defaults: a strategy still on exactly these settings is moved to the new ones once (lower-cost versions, 26 Oct 2026:
 # IBS-dip T-bill half as cash + QLD IBS < 0.15; metals flat in cash instead of SGOV).

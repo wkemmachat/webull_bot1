@@ -120,6 +120,10 @@ def main(out: Path, days: int, now=None):
     eem = pd.read_csv(out / "EEM_1d.csv")                            # emerging markets 2x (EET, from EEM's path) and the dollar index
     for name, df in {"EET": lever(eem, 2, 30), "DX-Y.NYB": daily(54, nd, 100, 0.0, 0.004, now)}.items():
         df.to_csv(out / f"{name}_1d.csv", index=False)
+    xlp = pd.read_csv(out / "XLP_1d.csv")                            # staples 2x (UGE, from XLP's path) and communication services (XLC, LTL 2x)
+    xlc = daily(56, nd, 100, 0.0004, 0.013, now)
+    for name, df in {"UGE": lever(xlp, 2, 20), "XLC": xlc, "LTL": lever(xlc, 2, 23)}.items():
+        df.to_csv(out / f"{name}_1d.csv", index=False)
     return out
 
 

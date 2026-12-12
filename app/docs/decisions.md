@@ -1,6 +1,18 @@
 <!--{"title": "Design decisions", "group": "Help"}-->
 # Design decisions (October 2026)
 
+- **UGE Half in each and LTL Strategy 2 added** (12 Dec 2026, UGE research rounds 1–3 and LTL rounds 1–4, your request): two new
+  types. `staples_half` ([page](#/docs/strategy-uge-half)): half Strategy 1+ (SPY SMA50 > SMA250, XLP 60-day volatility < 20%),
+  half Strategy 2+ (SMA50 > SMA200, calm, LQD ÷ IEF credit band ±0.5% around its SMA150), each buying XLP RSI(2) < 15 dips
+  below its SMA200 on other days; one UGE position, the halves set back to equal each January. `trend_confirm_calm`
+  ([page](#/docs/strategy-ltl-s2)): LTL while XLC is above its SMA200 (3 closes in a row to switch) and calm (20-day
+  volatility at or below its 90th percentile of a year); the optional volatility cap left out. Both funds changed index in
+  March 2023, so their backtests use 2 × XLP / 2 × XLC before that. Bot backtests match the research within about a point
+  (UGE 10 years 15.8% / −27.1%; LTL 5 years 24.7% / −24.1%). New exposure groups: Consumer staples, Communication services.
+  Added with no money and not in the pool; LINE on. **Order handling unchanged:** a limit inside the bid-ask gap (¾ of the
+  gap, then the ask after 3 minutes) was checked against the 8 Live thin-fund orders since 1 Dec that met a gap above 0.6%:
+  it would have cost 0.11–0.36% against the bot's actual 0.07%, because the gap at the bell closes within minutes and the
+  bot's 1-minute lots already catch it.
 - **EET Strategy 1 + fast sell added** (12 Dec 2026, EET research rounds 1–4, your request): new type `dollar_credit_calm`
   ([page](#/docs/strategy-eet-s1f)). Holds EET while DXY is below its 200-day average or below its level 126 days ago,
   LQD ÷ IEF is above its 150-day average and EEM's 20-day volatility is at or below its 95th percentile of a year; a failed
