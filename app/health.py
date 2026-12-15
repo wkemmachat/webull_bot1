@@ -161,7 +161,8 @@ def _pool_item(items, mode, label):
         return
     v = pool.view(mode)
     gap = abs(v["total"] - v["free"] - v["in_trades"])
-    old = [m["name"] for m in v["waiting"] if (m.get("wait") or {}).get("since") and time.time() - m["wait"]["since"] > 86400]
+    old = [m["name"] for m in v["waiting"] if (m.get("wait") or {}).get("since") and time.time() - m["wait"]["since"] > 86400
+           and (m["wait"].get("why") or "free cash") == "free cash"]      # a group cap or the inverse limit is a choice, not a shortage
     bad = gap > 1 or bool(old)
     detail = (f"{len(v['members'])} members · ${v['in_trades']:,.0f} in trades + ${v['free']:,.0f} free = ${v['total']:,.0f}"
               + (f" · does not add up by ${gap:,.2f}" if gap > 1 else "")

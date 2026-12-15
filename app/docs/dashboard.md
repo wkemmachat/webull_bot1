@@ -68,7 +68,7 @@ in a row): the card switches to the cautious number by itself and shows before �
 clears. Both switches are logged and the LINE line says which number it is.
 
 Below: **Real vs backtest** (the real return since the start against the backtest's usual range, drawn from the day the pool
-started), **Members now** (in a trade · buys at the next open · waiting for money · money coming back; members with no signal
+started), **Members now** (in a trade · buys at the next open · waiting, with the reason: group cap, inverse limit or free cash · money coming back; members with no signal
 as chips), **Pool backtest · today's members** (value from 100 on a log scale for 5Y / 10Y / since the start, the
 under-water chart with the 80/85/90th percentile depths and today, and *After a fall this deep*), **Money at work** (today's
 share in trades split into bets on a rise, bets on a fall and cash; how many members hold something; where today ranks among the

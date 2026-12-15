@@ -18,7 +18,14 @@
     }
     const W = mode === 'paper' ? 'account' : 'Webull';
     const tile = (k, v, usd, txt) => `<div class="fl"><div class="eyebrow">${k}</div><div class="num big" style="font-size:26px;margin-top:4px">${v} <span class="muted small" style="font-weight:400">= ${usd0(usd)}</span></div><div class="muted small">${txt}</div></div>`;
-    const waits = p.waiting.length ? `<div class="note warn"><b>${p.waiting.length} signal${p.waiting.length > 1 ? 's' : ''} waiting for money:</b> ${p.waiting.map((m) => U.esc(m.name)).join(', ')} — only ${usd0(p.free)} is free (the smallest trade is ${usd0(p.min_usd)}). ${p.waiting.length > 1 ? 'They buy' : 'It buys'} at the next check after a trade ends or you allocate more to the bot.</div>` : '';
+    const why1 = (m) => {                                   // 15 Dec 2026: the saved reason, not always "money"
+      const w = m.wait_info || { why: 'free cash' };
+      if (w.why === 'group cap') return `${U.esc(m.name)} (${U.esc(w.group_label)} at its ${w.cap_pct}% cap: ${usd0(w.group_value)} of ${usd0(w.cap_usd)}). It buys at the next check once a trade in the group ends or the pool grows`;
+      if (w.why === 'inverse limit') return `${U.esc(m.name)} (inverse funds at their ${w.inv_cap_pct}% limit). It buys at the next check once there is room`;
+      return `${U.esc(m.name)} (only ${usd0(p.free)} free; the smallest trade is ${usd0(p.min_usd)}). It buys at the next check after a trade ends or you allocate more to the bot`;
+    };
+    const cashOnly = p.waiting.every((m) => ((m.wait_info || {}).why || 'free cash') === 'free cash');
+    const waits = p.waiting.length ? `<div class="note ${cashOnly ? 'warn' : ''}"><b>${p.waiting.length} signal${p.waiting.length > 1 ? 's' : ''} waiting:</b> ${p.waiting.map(why1).join('; ')}.</div>` : '';
     const groups = p.groups.filter((g) => g.value > 0.5 || g.who.length).map((g) => {
       const scale = Math.max(40, p.cap_pct * 1.6);
       return `<div class="row" style="display:grid;grid-template-columns:minmax(0,190px) minmax(40px,1fr) auto;gap:12px;align-items:center;padding:6px 0">
@@ -314,7 +321,7 @@
     if (!pi || !pi.on) return '';
     if (pi.member) {
       return `<div class="card" style="border-left:3px solid var(--accent)"><div class="eyebrow">Pool · ${U.esc(pi.mode_label)}</div><div class="num big" style="margin-top:6px">Member</div>
-        <div class="muted small">gets ${pi.slot_pct}% of the pool per new trade = ${usd0(pi.slot_usd)} · group ${U.esc(pi.group_label)} (cap ${pi.cap_pct}%)${pi.waiting ? ' · <b class="warn-t">signal waits for money</b>' : ''}</div></div>`;
+        <div class="muted small">gets ${pi.slot_pct}% of the pool per new trade = ${usd0(pi.slot_usd)} · group ${U.esc(pi.group_label)} (cap ${pi.cap_pct}%)${pi.waiting ? ` · <b class="warn-t">${pi.wait_why === 'group cap' ? 'signal waits for room in its group' : pi.wait_why === 'inverse limit' ? 'signal waits (inverse limit)' : pi.wait_why === 'test trade' ? 'signal waits for a test trade' : 'signal waits for money'}</b>` : ''}</div></div>`;
     }
     return `<div class="card"><div class="eyebrow">Pool · ${U.esc(pi.mode_label)}</div><div class="num big" style="margin-top:6px">Not a member</div>
       <div class="muted small">${pi.leaving ? 'leaving: its open trade finishes, then its money goes back to the pool' : 'signals only · never buys'}</div></div>`;

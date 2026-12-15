@@ -32,7 +32,7 @@ its signals, charts, backtests and LINE alerts but **never buys**: it shows *sig
 |---|---|---|
 | Trade size | 150% ÷ members, kept between 10% and 25% (rounded to 0.5) | Each new trade gets this share of the whole pool (in trades + free cash). You can set your own. |
 | Group cap | 25% | Strategies on the same market (the groups of *What your money is in*, such as Nasdaq-100 or Semiconductors) hold at most this together. A trade that would pass it gets only the room left. |
-| Smallest trade | 2% | With less free cash than this, a signal waits for money instead of buying a tiny amount. |
+| Smallest trade | 2% | With less free cash than this, or less room left in the member's group under the group cap, a signal waits instead of buying a tiny amount. |
 
 1. **First come, first served.** A member whose signal starts a trade gets the trade size, or the group room, or the free
    cash, whichever is smallest. Signals starting at the same check share the free cash in proportion.
@@ -121,8 +121,17 @@ savings lost to adding them at once in 84% of 5-year periods, and choosing a day
 
 1. **Paper first.** Money → Choose members → Pool settings → *Pool on*. Strategies that are not members hand their cash back
    at the next check (open trades finish first).
-2. Watch it for two to four weeks: Money shows each member's status (*In a trade*, *Signal · waits for money*, *No signal*),
+2. Watch it for two to four weeks: Money shows each member's status (*In a trade*, *Signal · waits for money* or *for room in its group*, *No signal*),
    money by group against the cap, and the moves (*pool: trade starts*, *pool: trade ended*).
 3. **Live:** pass the Webull test trade for each member's ETF, then choose members and turn it on.
 
 [Health check](#/docs/health) also checks that the pool adds up: pool = free cash + money in trades.
+
+**Why a signal waits** (15 Dec 2026). A member with a buy signal waits when its trade would get less than the smallest
+trade, and the screens now say which limit stopped it:
+- **group cap**: its group (for example Semiconductors) already holds close to the cap, so free cash is not the problem;
+  it buys at the next check once a trade in the group ends or the pool grows.
+- **inverse limit**: the pool's bear hedges and short legs together are at their limit.
+- **free cash**: less than the smallest trade is free; it buys after a trade ends or you allocate more to the bot.
+The Dashboard lane is called **Waiting**, each card shows the reason with its numbers, and the Health check warns only
+about signals that have waited over a day for free cash (a group cap or the inverse limit is a choice, not a shortage).

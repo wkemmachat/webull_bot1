@@ -6,7 +6,8 @@ a member strategy gets money only when its buy signal starts a trade, and gives 
   pool total T   all the money allocated to the bot in this mode: bot unassigned (the pool's free cash) + every strategy's value
   trade starts   a member with no money gets a target above 0 → B = min(slot % × T, free cash, its group's room)
                  group's room = group cap % × T − what that group's strategies hold now (group = What your money is in)
-                 B under the smallest trade (min % × T) → nothing is bought; the member waits for money and is checked again
+                 B under the smallest trade (min % × T) → nothing is bought; the member waits (for free cash, for room in its
+                 group under the group cap, or under the inverse limit; the reason is saved and shown) and is checked again
                  several starting the same check and not enough cash → they share it in proportion to their slots
   in the trade   the strategy sizes from B with its own rules (a 50% signal invests half of B); nothing is topped up or cut
   trade ends     target 0 and no shares, no running plan, no open order → all its cash (profit or loss) goes back to the pool
@@ -543,6 +544,13 @@ def view(mode: str) -> dict:
     slot = slot_pct(c)
     states = {r["strategy"]: r for r in db.rows("SELECT strategy, state, label, target, ok, signal_time FROM strategy_state")}
     members, outside, groups = [], [], {}
+    gall = {}                                              # each group's money now, all strategies (as fund() counts it)
+    for sid_, v_ in tot["values"].items():
+        s_ = S.get(sid_)
+        if s_ is not None:
+            gall[group_of(s_)] = gall.get(group_of(s_), 0.0) + v_
+    cap_usd, min_usd = float(c["cap_pct"]) / 100 * T, float(c["min_pct"]) / 100 * T
+    inv_now = sum(tot["inv"].values())
     for s in S.all_instances():
         if (s.row or {}).get("control") == "stopped" and s.id not in c["members"] and s.id not in tot["values"]:
             continue
@@ -580,7 +588,9 @@ def view(mode: str) -> dict:
             elif tgt and not m.get("ready"):
                 status = ("", "Waits for a fresh buy · in since " + _day(st.get("signal_time")))
             elif wait and tgt:
-                status = ("warn", "Signal · waits for money" + (" (inverse limit)" if wait.get("why") == "inverse limit" else ""))
+                why = wait.get("why") or "free cash"
+                status = ("info", "Signal · waits for room in its group (group cap)") if why == "group cap" else \
+                    ("info", "Signal · waits (inverse limit)") if why == "inverse limit" else ("warn", "Signal · waits for money")
             elif tgt:
                 status = ("info", "Signal · buys at the next check")
             else:
@@ -589,9 +599,18 @@ def view(mode: str) -> dict:
             if in_trade and pt.get("amount"):
                 open_pnl = round(v - pt["amount"], 2)
             plan = _next_plan(mode, s.id, H, v)       # any member with a plan waiting: also a switch while in a trade (12 Dec)
+            wait_info = None
+            if wait and tgt and status[1].startswith("Signal · waits"):      # the reason and its numbers (15 Dec 2026)
+                why = wait.get("why") or "free cash"
+                gv = gall.get(g, 0.0)
+                wait_info = {"why": why, "free": round(free, 2), "min_usd": round(min_usd, 2), "group_label": group_label(g),
+                             "group_value": round(gv, 2), "cap_usd": round(cap_usd, 2), "room": round(max(0.0, cap_usd - gv), 2),
+                             "cap_pct": float(c["cap_pct"]), "inv_value": round(inv_now, 2),
+                             "inv_cap_usd": round(float(c.get("inv_cap_pct") or 0) / 100 * T, 2),
+                             "inv_cap_pct": float(c.get("inv_cap_pct") or 0), "since": wait.get("since")}
             members.append({**base, "status": status, "since": _since_trade(mode, s.id) if in_trade else None, "open_pnl": open_pnl, "plan": plan,
                             "pnl_joined": round(vv["pnl"] - (m.get("pnl0") or 0), 2), "joined": m.get("joined"),
-                            "wait": wait})
+                            "wait": wait, "wait_info": wait_info})
             if in_trade:
                 gr = groups.setdefault(g, {"key": g, "label": group_label(g), "value": 0.0, "who": [], "color": exposure.GROUPS.get(g, ("", "", "#888"))[2]})
                 gr["value"] += v
@@ -685,7 +704,8 @@ def strategy_info(mode: str, sid: str) -> dict:
     member = sid in c["members"]
     return {"on": True, "member": member, "mode_label": brokers.MODE_LABEL.get(mode, mode), "slot_pct": slot_pct(c),
             "slot_usd": round(slot_pct(c) / 100 * T, 2), "cap_pct": float(c["cap_pct"]), "group_label": group_label(group_of(s)) if s else "",
-            "waiting": bool(member and db.get_state(f"poolwait:{mode}:{sid}")), "leaving": (not member) and abs(tot["values"].get(sid, 0.0)) > 0.5}
+            "waiting": bool(member and db.get_state(f"poolwait:{mode}:{sid}")),
+            "wait_why": (db.get_state(f"poolwait:{mode}:{sid}") or {}).get("why") if member else None, "leaving": (not member) and abs(tot["values"].get(sid, 0.0)) > 0.5}
 
 
 # ---------------------------------------------------------------- expected return of a mix: the pool backtest

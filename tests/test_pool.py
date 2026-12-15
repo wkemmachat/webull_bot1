@@ -89,6 +89,30 @@ def test_short_of_cash_is_shared_and_under_the_smallest_trade_waits(clean):
            "ON CONFLICT(strategy) DO UPDATE SET target=excluded.target, ok=1", (int(time.time()),))
     v = pool.view(MODE)
     assert [m["id"] for m in v["waiting"]] == ["ddm_calm_guard"]
+    w = v["waiting"][0]
+    assert w["status"][1] == "Signal · waits for money" and w["wait_info"]["why"] == "free cash"
+
+
+def test_a_signal_held_back_by_the_group_cap_says_so(clean):
+    """15 Dec 2026: a member stopped by its group's cap (not by free cash) shows the reason and the group's numbers."""
+    _reset(20_000.0)
+    _on(["qld_split_2c", "qld_tbdv"], slot=25.0, cap=25.0, minp=2.0)       # both Nasdaq-100: one group, cap 25% = 5,000
+    evs = {sid: (S.get(sid), _ev({"QLD": 0.99})) for sid in ("qld_split_2c",)}
+    pool.step(MODE, evs, NOW)
+    assert _cash("qld_split_2c") == pytest.approx(5_000.0)
+    _ready(["qld_tbdv"])
+    evs["qld_tbdv"] = (S.get("qld_tbdv"), _ev({"QLD": 0.99}))
+    out = pool.step(MODE, evs, NOW)
+    assert "qld_tbdv" in out["waiting"] and db.get_state(f"poolwait:{MODE}:qld_tbdv")["why"] == "group cap"
+    db.run("INSERT INTO strategy_state(strategy,computed_at,ok,target,state,label) VALUES('qld_tbdv',?,1,'{\"QLD\": 0.99}','in','IN') "
+           "ON CONFLICT(strategy) DO UPDATE SET target=excluded.target, ok=1", (int(time.time()),))
+    v = pool.view(MODE)
+    w = [m for m in v["waiting"] if m["id"] == "qld_tbdv"][0]
+    assert w["status"][1] == "Signal · waits for room in its group (group cap)"
+    wi = w["wait_info"]
+    assert wi["why"] == "group cap" and wi["cap_usd"] == pytest.approx(5_000.0) and wi["group_value"] == pytest.approx(5_000.0)
+    assert wi["room"] == 0 and wi["free"] == pytest.approx(15_000.0)
+    assert pool.strategy_info(MODE, "qld_tbdv")["wait_why"] == "group cap"
 
 
 def test_money_comes_back_when_the_trade_ends_not_before(clean):

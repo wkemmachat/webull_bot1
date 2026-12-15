@@ -42,6 +42,25 @@
       ${mid != null ? `<span style="position:absolute;top:-3px;bottom:-3px;width:2px;left:${X(mid)}%;background:var(--text)"></span>` : ''}</div>`;
   }
 
+  const WHY = { 'group cap': 'group cap', 'inverse limit': 'inverse limit', 'free cash': 'free cash' };
+  function waitSum(list) {                                   // "1 waiting (group cap)" — 15 Dec 2026: the real reason, not always money
+    const by = {};
+    list.forEach((m) => { const w = (m.wait_info || {}).why || 'free cash'; by[w] = (by[w] || 0) + 1; });
+    return `${list.length} waiting (${Object.entries(by).map(([k, n]) => (Object.keys(by).length > 1 ? n + ' ' : '') + (WHY[k] || k)).join(', ')})`;
+  }
+  function waitLine(m) {
+    const w = m.wait_info;
+    if (!w) return '';
+    const u = (x) => U.usd(x, 0);
+    const txt = w.why === 'group cap'
+      ? `${U.esc(w.group_label)} is full: ${u(w.group_value)} of ${u(w.cap_usd)} (${w.cap_pct}% cap). Buys at the next check once the group has room for ${u(w.min_usd)} (a trade in the group ends or the pool grows). Free cash isn't the problem: ${u(w.free)} free.`
+      : w.why === 'inverse limit'
+        ? `Inverse funds are at ${u(w.inv_value)} of ${u(w.inv_cap_usd)} (${w.inv_cap_pct}% of the pool). Buys at the next check once there is room for ${u(w.min_usd)}.`
+        : `Only ${u(w.free)} is free; the smallest trade is ${u(w.min_usd)}. Buys at the next check after a trade ends or you add money to the bot.`;
+    const bar = w.why === 'group cap' ? `<span class="nb-sub" style="display:block;height:5px;border-radius:3px;background:var(--line2);margin-top:5px;overflow:hidden"><i style="display:block;height:100%;width:${Math.min(100, w.cap_usd ? w.group_value / w.cap_usd * 100 : 0)}%;background:var(--info)"></i></span>` : '';
+    return `<span class="nb-plan"><span class="nb-sub">${txt}</span>${bar}</span>`;
+  }
+
   function checkCard(c, pv, since, p) {
     const bt = c.bt || {};
     const wait = !bt.ready ? `<div class="muted small"><span class="spin"></span> The backtest of today's members is running (${bt.done || 0} of ${bt.of || '…'})…</div>` : '';
@@ -54,7 +73,7 @@
       <div class="row sb tiny muted"><span>${worst != null ? `backtest's worst fall ${worst}% (since ${String((bt.all || {}).from || '').slice(0, 4)})` : ''}</span><span>${fall != null && worst != null ? (fall * 100 >= worst ? 'inside' : 'past it') : ''}</span></div>
       <div class="small" style="margin-top:6px"><b>Money at work</b> <span class="num">${work == null ? '—' : Math.round(work * 100) + '%'}</span></div>
       ${bullet(work == null ? null : work * 100, null, null, avg == null ? null : avg * 100, 0, 100)}
-      <div class="row sb tiny muted"><span>${avg != null ? `backtest average ${Math.round(avg * 100)}% in trades (black mark)` : ''}</span><span>${pv.waiting.length ? pv.waiting.length + ' waiting for money' : '<a href="#xr-work" data-pa="work">Money at work →</a>'}</span></div>
+      <div class="row sb tiny muted"><span>${avg != null ? `backtest average ${Math.round(avg * 100)}% in trades (black mark)` : ''}</span><span>${pv.waiting.length ? waitSum(pv.waiting) : '<a href="#xr-work" data-pa="work">Money at work →</a>'}</span></div>
       <div class="muted tiny" style="margin-top:4px">Green band = within the backtest's worst fall · black mark = the backtest's average money at work.${c.too_early ? ` The pool started ${since ? U.day(since) : 'recently'}.` : ''}</div></section>`;
   }
 
@@ -282,8 +301,8 @@
     const card = (m) => `<a href="#/strategies/${m.id}" style="color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 11px;font-size:13px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px">
       <span class="row" style="gap:7px;flex-wrap:nowrap;font-weight:600;min-width:0">${U.dot(m.color, 9)}<span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${short(m.name)}</span>${m.plan && m.plan.side === 'TRADE' ? '<span class="nb-sw">switch</span>' : ''}</span>
       <span class="num" style="font-weight:600">${m.value > 0.5 ? U.usd(m.value, 0) : ''}</span>
-      <span class="muted tiny">${U.esc(m.etf || '')}${m.since ? ' · since ' + U.day(m.since) : ''}${/group cap/.test(m.status[1]) ? ' · group cap' : /partial/.test(m.status[1]) ? ' · partial' : /fresh buy/.test(m.status[1]) ? ' · ' + U.esc(m.status[1].toLowerCase()) : ''}</span>
-      <span class="num tiny ${U.cls(m.open_pnl)}">${m.open_pnl != null ? U.sgnUsd(m.open_pnl, 0) : ''}</span>${planLine(m)}</a>`;
+      <span class="muted tiny">${U.esc(m.etf || '')}${m.since ? ' · since ' + U.day(m.since) : ''}${m.wait_info ? ` · <span class="pill ${m.wait_info.why === 'free cash' ? 'warn' : 'info'} nb-pill">${WHY[m.wait_info.why] || U.esc(m.wait_info.why)}</span>` : /group cap/.test(m.status[1]) ? ' · group cap' : /partial/.test(m.status[1]) ? ' · partial' : /fresh buy/.test(m.status[1]) ? ' · ' + U.esc(m.status[1].toLowerCase()) : ''}</span>
+      <span class="num tiny ${U.cls(m.open_pnl)}">${m.open_pnl != null ? U.sgnUsd(m.open_pnl, 0) : ''}</span>${planLine(m)}${waitLine(m)}</a>`;
     const hm = (t) => new Date(t * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
     const planLine = (m) => {                               // 3 Dec 2026: what the next open does for this member
       const p = m.plan;
@@ -303,7 +322,7 @@
     const st = (m) => m.status[1];
     const buy = pv.members.filter((m) => m.plan || /buys at the next|Sells at the next/.test(st(m)));   // every plan, switches too
     const inT = pv.members.filter((m) => /^In a trade/.test(st(m)) && !buy.includes(m));
-    const wait = pv.members.filter((m) => /waits for money/.test(st(m)));
+    const wait = pv.members.filter((m) => /^Signal · waits/.test(st(m)));
     const back = pv.members.filter((m) => /Trade ended|Selling/.test(st(m)));
     const none = pv.members.filter((m) => !inT.includes(m) && !buy.includes(m) && !wait.includes(m) && !back.includes(m));
     const sw = buy.filter((m) => m.plan && m.plan.side === 'TRADE' && m.value > 0.5), swN = sw.length;
@@ -313,7 +332,7 @@
       <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">
         ${lane('In a trade', inT, swN ? `${swN} more in a trade, switching at the next open: see Buys / sells` : 'No member is in a trade.', inUsd > 0.5 ? `${U.usd(inUsd, 0)} · ${pv.total ? Math.round(inUsd / pv.total * 100) : 0}%` : '')}
         ${lane('Buys / sells at the next open', buy, 'No buy or sell planned.')}
-        ${lane('Waiting for money', wait, 'None — free cash covers the next trades.')}
+        ${lane('Waiting', wait, 'None. Every signal that starts a trade gets its money.')}
         ${lane('Money coming back', back, 'None. When a trade ends, its money goes back to the pool.')}
       </div>
       <div class="row small" style="gap:8px;flex-wrap:wrap"><span class="muted">No signal · ${none.length}:</span>${none.map((m) => `<a href="#/strategies/${m.id}" class="row" style="gap:6px;padding:4px 10px;border-radius:999px;background:var(--panel2);border:1px solid var(--line);color:var(--text);font-size:12.5px">${U.dot(m.color, 8)}${short(m.name)}</a>`).join('')}

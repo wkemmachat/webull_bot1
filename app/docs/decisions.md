@@ -1,6 +1,11 @@
 <!--{"title": "Design decisions", "group": "Help"}-->
 # Design decisions (October 2026)
 
+- **Pool: why a signal waits** (15 Dec 2026, your check): Live's USD · 1+ showed "Signal · waits for money" with $13,005
+  free; the bot had saved the reason "group cap" (Semiconductors held $12,723 of its $12,764 cap). The status, the
+  Dashboard lane (now **Waiting**), its cards, the Money at work line, the Pool page note and the strategy page now say
+  which limit stopped the trade (group cap, inverse limit or free cash) with its numbers. Health warns only about free-cash
+  waits over a day. Who gets money and when is unchanged.
 - **Sold by hand: book it** (12 Dec 2026, your design): when Webull holds fewer shares than the bot's books (a sale made in
   the Webull app, for example while the server was down), Positions shows **Sold outside the bot**. Webull's order history
   for the last 7 days is read (at most once every 2 minutes) for filled sales of that symbol the bot did not send; the price
