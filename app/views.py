@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
 import time
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -129,17 +130,19 @@ def _spark(mode, sid, days=30):
     return list(_SPARK[key])
 
 
-_CARD_MS: dict | None = None          # the Dashboard sets it to add up how long each piece of the strategy cards takes
+_CARD_TL = threading.local()          # per request: the Dashboard adds up how long each piece of the strategy cards takes
+# (15 Dec 2026: was one global dict; two Dashboard loads at once (phone + computer) cleared each other's and gave Error 500)
 
 
 def _ct(name, fn):
-    if _CARD_MS is None:
+    ms = getattr(_CARD_TL, "ms", None)
+    if ms is None:
         return fn()
     t = time.perf_counter()
     try:
         return fn()
     finally:
-        _CARD_MS[name] = _CARD_MS.get(name, 0) + (time.perf_counter() - t) * 1000
+        ms[name] = ms.get(name, 0) + (time.perf_counter() - t) * 1000
 
 
 def strategy_card(mode, s, prices=None):
@@ -343,13 +346,12 @@ def dashboard(mode):
         syms |= set(ledger.get(mode, s.id)["holdings"])
     prices = md.prices(syms)
     tm.mark("prices")
-    global _CARD_MS
-    _CARD_MS = {}
+    _CARD_TL.ms = ms = {}
     try:
         cards = [strategy_card(mode, s, prices) for s in strats]
-        tm.card_parts = {k: round(v) for k, v in sorted(_CARD_MS.items(), key=lambda kv: -kv[1])}
+        tm.card_parts = {k: round(v) for k, v in sorted(ms.items(), key=lambda kv: -kv[1])}
     finally:
-        _CARD_MS = None
+        _CARD_TL.ms = None
     tm.mark("cards")
     bot_v = sum(c["value"] for c in cards)
     bot_in = sum(c["net_in"] for c in cards)

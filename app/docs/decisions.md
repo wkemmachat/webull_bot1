@@ -1,6 +1,10 @@
 <!--{"title": "Design decisions", "group": "Help"}-->
 # Design decisions (October 2026)
 
+- **Dashboard Error 500 when two loads overlap** (15 Dec 2026, from the server log): the strategy cards' timing used one
+  shared dict; a Dashboard load that finished cleared it while another load (phone + computer, the page's refresh, or a
+  check) was still building cards, giving "'NoneType' object has no attribute 'get'". Each load now has its own (thread-local).
+  Display only: trading, orders and books were never affected.
 - **Pool: why a signal waits** (15 Dec 2026, your check): Live's USD · 1+ showed "Signal · waits for money" with $13,005
   free; the bot had saved the reason "group cap" (Semiconductors held $12,723 of its $12,764 cap). The status, the
   Dashboard lane (now **Waiting**), its cards, the Money at work line, the Pool page note and the strategy page now say
