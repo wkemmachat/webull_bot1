@@ -1,6 +1,11 @@
 <!--{"title": "Design decisions", "group": "Help"}-->
 # Design decisions (October 2026)
 
+- **"Waited for money" alert only for free cash; EET, UGE, LTL evidence** (16 Dec 2026): the Dashboard's attention box still
+  said "USD has waited over a day for money … add money, or lower the trade size" for a member stopped by the
+  Semiconductors group cap. It now warns only when free cash is really short (as the Health check does); the Waiting lane
+  explains a group cap or the inverse limit. EET and UGE joined the Live pool on 15 Dec (your choice, after the "when to
+  add" research); their evidence factors are recorded: EET 0.45, UGE 0.58, and LTL 0.67 for when it joins.
 - **Dashboard Error 500 when two loads overlap** (15 Dec 2026, from the server log): the strategy cards' timing used one
   shared dict; a Dashboard load that finished cleared it while another load (phone + computer, the page's refresh, or a
   check) was still building cards, giving "'NoneType' object has no attribute 'get'". Each load now has its own (thread-local).

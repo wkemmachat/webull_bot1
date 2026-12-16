@@ -74,7 +74,9 @@ def _attention(mode, d, pv, check):
             ok.append(f"Cross-check · {c.get('ok', 0)} ok")
     for m in pv.get("waiting") or []:
         w = m.get("wait") or {}
-        if w.get("since") and time.time() - w["since"] > 86400:
+        # only a real shortage of free cash is a warning; a group cap or the inverse limit is your own setting and the
+        # Waiting lane already explains it (16 Dec 2026: USD 1+ at the Semiconductors cap showed "waited for money")
+        if w.get("since") and time.time() - w["since"] > 86400 and (w.get("why") or "free cash") == "free cash":
             items.append({"level": "warn", "title": f"{m['name'].split(' · ')[0]} has waited over a day for money",
                           "text": f"Only ${pv['free']:,.0f} is free (smallest trade ${pv['min_usd']:,.0f}). Add money, or lower the trade size.",
                           "action": {"label": "Pool settings", "href": "#/money"}})

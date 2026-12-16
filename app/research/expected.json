@@ -867,6 +867,12 @@
     "cagr": 17.5,
     "maxdd": -27.1,
     "bench": "Since May 2004 17.5% / −30.9%; 1996–2003 7.2% / −54.7%; since 1996 14.6% / −54.7%; Strategy 1 without the fast sell 15.4% / −28.0% (10Y); walk-forward 4–11% a year; EET held 4.6% / −68.9%"
+   },
+   "evidence": {
+    "factor": 0.45,
+    "kind": "planning figure",
+    "note": "No clean walk-forward of this rule. The research's planning figure 4–11% a year (honest tests: walk-forward, yearly refits, 1996–2003) vs its backtest of about 16.5% a year.",
+    "reviewed": "2026-12-16"
    }
   },
   "uge_half": {
@@ -886,6 +892,12 @@
     "cagr": 14.8,
     "maxdd": -27.3,
     "bench": "2000–2026 17.0% / −27.8%; Strategy 1+ 14.7% / −30.7%, Strategy 2+ 14.7% / −28.4% (10Y); walk-forward 6.5–10.7% a year; UGE held 9.6% / −46.0%"
+   },
+   "evidence": {
+    "factor": 0.58,
+    "kind": "walk-forward",
+    "note": "Round-1 walk-forward 6.5–10.7% a year vs the picked rules' 14.8% over 10 years (round-2 rules were tuned with hindsight).",
+    "reviewed": "2026-12-16"
    }
   },
   "ltl_s2": {
@@ -905,6 +917,12 @@
     "cagr": 24.6,
     "maxdd": -33.2,
     "bench": "5Y 24.2% / −24.1%; 3Y 25.3%; since 2005 (stand-in basket) 25.5% / −40.6%; walk-forward 13–20% a year; LTL held 15.3% / −75.1%"
+   },
+   "evidence": {
+    "factor": 0.67,
+    "kind": "walk-forward",
+    "note": "Walk-forward 13–20% a year over 2019–2026 vs Strategy 2's 24.5% over 10 years; under 4 years of real history on today's index.",
+    "reviewed": "2026-12-16"
    }
   }
  },

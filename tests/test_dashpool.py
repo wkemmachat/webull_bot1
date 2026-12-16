@@ -223,3 +223,16 @@ def test_expect_and_live_vs_own_backtest(clean):
     assert dashpool.expect(MODE, 10_000.0)["fall_usd"] == 4_000
     db.set_state(f"weekly:{MODE}", [])
     assert dashpool.expect(MODE, 0)["track"] is None
+
+
+def test_attention_warns_only_about_free_cash_waits():
+    """16 Dec 2026: a member held back by its group cap for over a day is not a "waited for money" warning."""
+    import time
+    from app import dashpool
+    old = time.time() - 2 * 86400
+    def items(why):
+        pv = {"free": 13005.0, "min_usd": 849.0, "waiting": [{"name": "USD · 1+", "wait": {"since": old, "why": why}}]}
+        return [i["title"] for i in dashpool._attention("live", {}, pv, {})["items"] if "waited" in i["title"]]
+    assert items("group cap") == [] and items("inverse limit") == []
+    assert items("free cash") == ["USD has waited over a day for money"]
+    assert items(None) == ["USD has waited over a day for money"]          # waits saved before the reason existed
