@@ -45,6 +45,9 @@ its signals, charts, backtests and LINE alerts but **never buys**: it shows *sig
 6. **No parking:** members do not park in gold or T-bills while they are out. That cash stays in the pool for the next
    signal. Research: T-bill fees cost about three times the interest at these sizes.
 7. **Pause buys** and **Stop & sell** still work per strategy. A paused member gets no new money.
+8. **A member starts at its next buy.** A strategy that joins during a trade, or whose settings you change, does not buy the
+   trade it is already in. Its next buy counts once the pool has seen it completely out, or seen it switch between its ETF
+   and its bear hedge or short leg (QLD ⇄ QID, USD ⇄ SSG): that switch is a new trade too. A change of size is not.
 
 ## Expected return of a mix
 

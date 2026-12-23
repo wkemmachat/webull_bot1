@@ -16,7 +16,8 @@ a member strategy gets money only when its buy signal starts a trade, and gives 
   inverse limit  a trade that starts in an inverse ETF (a bear hedge or short leg) gets at most what keeps all inverse ETFs
                  in the pool under inv_cap_pct of T (default 15%); checked when a trade starts, like the group cap
   fresh buys     a strategy that joins during a trade waits for its next buy (1 Dec 2026): it is funded only after the pool has
-                 seen it out once since it joined
+                 seen it out once since it joined, or seen it switch between its long side and its bear side (hedge or short
+                 leg): that is a new trade too (23 Dec 2026; QLD went QID hedge ⇄ QLD for weeks without ever being out)
   no parking     members (and non-members in a pool mode) do not park in gold or T-bills while out: that money is the pool's
 The moves are the ledger's own (bot unassigned ⇄ strategy), recorded in Money movements with a "pool:" note, so each strategy's
 P&L still counts what it was given and what it gave back. No LINE message: the strategy's own signal message already says it.
@@ -240,6 +241,32 @@ def is_inverse(sym) -> bool:
     return exposure.KNOWN.get((sym or "").upper(), (None, 1))[1] < 0
 
 
+def side_of(target: dict) -> str | None:
+    """'bear' = only inverse ETFs (a hedge or short leg), 'long' = none, None = out or both at once."""
+    held_ = [x for x, w in (target or {}).items() if w and float(w) > 0.0005]
+    if not held_:
+        return None
+    n = sum(is_inverse(x) for x in held_)
+    return "bear" if n == len(held_) else "long" if n == 0 else None
+
+
+def _see_fresh(m: dict, target: dict, t: int):
+    """A member that joined (or changed its rules) during a trade: does its next buy count as fresh now? Yes once it was out,
+    or once it switched side: from its hedge or short leg into its ETF, or back. Until then the side it is on is remembered."""
+    if m.get("ready"):
+        return
+    if not target:
+        m["ready"] = t                                     # seen out: its next buy is a fresh one
+    else:
+        side, was = side_of(target), m.get("side")
+        if side and was and side != was:
+            m["ready"] = t                                 # the trade it joined in ended and the opposite one starts now
+        elif side:
+            m["side"] = side
+    if m.get("ready"):
+        m.pop("side", None)
+
+
 def totals(mode: str, prices: dict | None = None) -> dict:
     """T, the pool's free cash and each strategy's value (shares + cash) in this mode; inv = what each holds in inverse ETFs."""
     L = ledger.all_for(mode)
@@ -332,9 +359,10 @@ def _step(mode, c, evs, now, fresh) -> dict:
         if not pair:
             continue
         s, ev = pair
-        if (s.row or {}).get("control") == "active" and _ok(s, ev, now, fresh) and not strip_parking(s, ev.get("target")) \
-                and not members[sid].get("ready"):
-            members[sid]["ready"] = int(time.time())       # seen out since it joined: its next buy is a fresh one
+        if (s.row or {}).get("control") != "active":
+            members[sid].pop("side", None)                 # paused or stopped: a switch it makes meanwhile is not seen on its day
+        elif _ok(s, ev, now, fresh):
+            _see_fresh(members[sid], strip_parking(s, ev.get("target")), int(time.time()))
         if (s.row or {}).get("control") != "active" or not _ok(s, ev, now, fresh) or not strip_parking(s, ev.get("target")):
             db.set_state(f"poolwait:{mode}:{sid}", None)
             continue
@@ -342,7 +370,7 @@ def _step(mode, c, evs, now, fresh) -> dict:
         if r and (held(r) or r["cash"] > 0.5 or _busy(mode, sid)):
             continue                                       # already in its trade
         if not members[sid].get("ready"):
-            continue                                       # joined during a trade: waits for its next buy (a fresh signal)
+            continue                                       # joined during a trade: waits for its next buy (_see_fresh)
         miss = untested(mode, s)
         if miss and any(x in miss for x in (strip_parking(s, ev.get("target")) or {})):
             db.set_state(f"poolwait:{mode}:{sid}", {"t": int(time.time()), "why": "test trade", "symbols": miss})
@@ -387,16 +415,18 @@ def _step(mode, c, evs, now, fresh) -> dict:
 
 def settings_changed(sid: str) -> list:
     """A strategy's rules changed (Parameters saved, or a new default moved in): in each pool it is a member of, its current
-    signal no longer counts as fresh, so it waits until it is out once, then its next buy (1 Dec 2026). A trade it is already in
-    keeps its money. Returns the modes where it now waits."""
+    signal no longer counts as fresh, so it waits until it is out once or switches side (_see_fresh), then its next buy (1 Dec
+    2026). A trade it is already in keeps its money. Returns the modes where it now waits."""
     out = []
     for mode in ("paper", "test", "live"):
         c = cfg(mode)
         m = c["members"].get(sid)
-        if m and m.get("ready"):
+        if m and (m.get("ready") or m.get("side")):
+            if m.get("ready"):
+                out.append(mode)
             m["ready"] = None
+            m.pop("side", None)                            # the side it was on under the old rules says nothing about the new ones
             _save(mode, c)
-            out.append(mode)
     return out
 
 

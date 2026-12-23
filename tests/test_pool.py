@@ -327,6 +327,54 @@ def test_a_member_that_joins_during_a_trade_waits_for_a_fresh_buy(clean):
     assert pool.cfg(MODE)["members"]["qld_split_2c"].get("ready") and not pool.cfg(MODE)["members"]["rom_split_2c"].get("ready")
 
 
+def _joined_in(target):
+    """A pool with one member (QLD Split 2C + hedge) that joined while it was in this trade."""
+    _reset()
+    pool.set_members(MODE, ["qld_split_2c"])
+    pool.set_settings(MODE, on_=True, slot=15.0, cap=25.0, minp=2.0)
+
+    def go(t, fresh=None):
+        return pool.step(MODE, {"qld_split_2c": (S.get("qld_split_2c"), _ev(t))}, NOW, fresh)
+    assert not go(target)["funded"]
+    return go
+
+
+def test_a_switch_between_hedge_and_etf_is_a_fresh_buy(clean):
+    """23 Dec 2026: with weak credit QLD goes QID hedge ⇄ QLD and is never out, so its real buys of 10 and 14 Dec were skipped."""
+    go = _joined_in({"QID": 0.33, "GLD": 0.2})
+    for _ in range(3):
+        assert not go({"QID": 0.33})["funded"]                               # the hedge it joined in is still an old trade
+    assert _cash("qld_split_2c") == 0
+    assert go({"QLD": 0.28})["funded"] == [("qld_split_2c", 15_000.0)]        # a new trade: the ETF itself
+    m = pool.cfg(MODE)["members"]["qld_split_2c"]
+    assert m["ready"] and "side" not in m
+    assert not go({"QID": 0.33})["funded"] and _cash("qld_split_2c") == 15_000.0   # in its trade: switches inside it, not paid twice
+
+
+def test_a_switch_from_the_etf_into_the_hedge_is_a_fresh_trade_too(clean):
+    go = _joined_in({"QLD": 0.99})
+    assert not go({"QLD": 0.28})["funded"]                                    # fewer legs in: the same trade, a smaller size
+    assert not go({"QLD": 0.99})["funded"]
+    assert go({"QID": 0.33})["funded"]
+
+
+def test_a_switch_does_not_count_when_stale_paused_or_after_a_settings_change(clean):
+    go = _joined_in({"QID": 0.33})
+    assert not go({"QLD": 0.99}, lambda *_: False)["funded"]                  # a check that is not fresh decides nothing
+    assert not pool.cfg(MODE)["members"]["qld_split_2c"].get("ready")
+    pool.settings_changed("qld_split_2c")                                     # new rules: the first signal under them is not fresh
+    assert not go({"QLD": 0.99})["funded"]
+    S.update("qld_split_2c", control="paused")
+    assert not go({"QID": 0.33})["funded"]                                    # switched while paused: not seen on its day
+    S.update("qld_split_2c", control="active")
+    assert not go({"QID": 0.33})["funded"] and go({"QLD": 0.99})["funded"]
+
+
+def test_side_of_a_target():
+    assert pool.side_of({"QLD": 0.3}) == "long" and pool.side_of({"QID": 0.33}) == pool.side_of({"SSG": 0.5}) == "bear"
+    assert pool.side_of({}) is None and pool.side_of({"QLD": 0.0}) is None and pool.side_of({"QLD": 0.5, "QID": 0.2}) is None
+
+
 def test_inverse_funds_limit_cuts_a_hedge_that_would_go_over(clean):
     """2 Dec 2026: all bear hedges and short legs together are kept under the pool's inverse limit when a trade starts."""
     _reset()

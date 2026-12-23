@@ -1,6 +1,12 @@
 <!--{"title": "Design decisions", "group": "Help"}-->
 # Design decisions (October 2026)
 
+- **Pool: a switch between hedge and ETF is a fresh buy** (23 Dec 2026, your OK): a member that joined (or changed settings)
+  during a trade had to be seen completely out before its next buy was funded. QLD's bear hedge is on whenever no leg holds
+  QLD and credit is weak, so since 2 Dec it went QID ⇄ QLD without ever being out, and its buys of 10 and 14 Dec got no
+  money. A switch from the hedge or short leg into the ETF, or back, now counts as fresh (it covers ROM and USD · 1S too).
+  The hedge or trade it is already in is still not bought; a change of size, a stale check, a switch while paused and the
+  first signal after a settings change do not count. Members already trading are unaffected.
 - **"Waited for money" alert only for free cash; EET, UGE, LTL evidence** (16 Dec 2026): the Dashboard's attention box still
   said "USD has waited over a day for money … add money, or lower the trade size" for a member stopped by the
   Semiconductors group cap. It now warns only when free cash is really short (as the Health check does); the Waiting lane
