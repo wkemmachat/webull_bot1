@@ -194,6 +194,8 @@ def pool_target(mode: str, s, target: dict, c: dict | None = None) -> dict:
         return target
     if s.id in c["sell_now"] and s.id not in c["members"]:
         return {}
+    if (c["members"].get(s.id) or {}).get("undo"):
+        return {}                                          # a corrected price took its switch away: buy nothing, money back
     return strip_parking(s, target)
 
 
@@ -250,21 +252,31 @@ def side_of(target: dict) -> str | None:
     return "bear" if n == len(held_) else "long" if n == 0 else None
 
 
-def _see_fresh(m: dict, target: dict, t: int):
+def _see_fresh(m: dict, target: dict, t: int, bar=None):
     """A member that joined (or changed its rules) during a trade: does its next buy count as fresh now? Yes once it was out,
-    or once it switched side: from its hedge or short leg into its ETF, or back. Until then the side it is on is remembered."""
+    or once it switched side: from its hedge or short leg into its ETF, or back. Until then the side it is on is remembered.
+    Yahoo can correct a day's prices after the close: when the same day's bar then shows it back on its old side, it never
+    switched. Returns True then (the money it got for that switch goes back)."""
+    side = side_of(target)
     if m.get("ready"):
-        return
-    if not target:
-        m["ready"] = t                                     # seen out: its next buy is a fresh one
-    else:
-        side, was = side_of(target), m.get("side")
-        if side and was and side != was:
-            m["ready"] = t                                 # the trade it joined in ended and the opposite one starts now
-        elif side:
-            m["side"] = side
-    if m.get("ready"):
+        f = m.get("flip")
+        if f and f.get("bar") != bar:
+            m.pop("flip")                                  # a newer day: that switch stands
+        elif f and side == f["was"]:
+            m.pop("flip")
+            m["ready"], m["side"] = None, f["was"]
+            return True
+        return False
+    was = m.get("side")
+    if not target or (side and was and side != was):       # seen out, or the trade it joined in ended and the opposite one starts
+        m["ready"] = t
         m.pop("side", None)
+        m.pop("undo", None)
+        if was and bar:
+            m["flip"] = {"bar": bar, "was": was}
+    elif side:
+        m["side"] = side
+    return False
 
 
 def totals(mode: str, prices: dict | None = None) -> dict:
@@ -279,7 +291,7 @@ def totals(mode: str, prices: dict | None = None) -> dict:
         v = r["cash"]
         for sym, q in r["holdings"].items():
             px = prices.get(sym)
-            if px is None:
+            if px is None or not math.isfinite(px):        # no price (or a blank one): what it cost
                 px = (r["costs"].get(sym) or 0) / q if q else 0
             v += q * px
             if is_inverse(sym) and q > 0:
@@ -325,7 +337,8 @@ def _step(mode, c, evs, now, fresh) -> dict:
         if _sweep(mode, sid, s, r) or held(r) or r["cash"] <= 0.005:
             continue
         member = sid in members
-        if member and (s.row or {}).get("control") == "active":
+        undo = member and members[sid].get("undo")         # paid for a switch that a price correction took away
+        if member and not undo and (s.row or {}).get("control") == "active":
             ev = (evs.get(sid) or (None, None))[1]
             if not _ok(s, ev, now, fresh) or strip_parking(s, ev.get("target")):
                 continue                                   # still in its trade (or no fresh signal to tell)
@@ -334,8 +347,11 @@ def _step(mode, c, evs, now, fresh) -> dict:
             continue
         mid = ledger.record_money(mode, "withdraw", sid, amt, note=NOTE_OUT)
         moved = ledger.take_cash(mode, sid, amt, money_id=mid, to_pool=True)
-        db.add_event("info", "money", f"{s.name}: ${moved:,.2f} back to the pool", "Its trade ended" if member else
-                     "Not in the pool: its money goes back", strategy=sid, mode=mode)
+        if undo:
+            members[sid].pop("undo", None)
+        db.add_event("info", "money", f"{s.name}: ${moved:,.2f} back to the pool",
+                     "The day's prices were corrected: the switch it was paid for did not happen" if undo else
+                     "Its trade ended" if member else "Not in the pool: its money goes back", strategy=sid, mode=mode)
         out["returned"].append((sid, moved))
         if sid in c["sell_now"]:
             c["sell_now"].remove(sid)
@@ -362,7 +378,12 @@ def _step(mode, c, evs, now, fresh) -> dict:
         if (s.row or {}).get("control") != "active":
             members[sid].pop("side", None)                 # paused or stopped: a switch it makes meanwhile is not seen on its day
         elif _ok(s, ev, now, fresh):
-            _see_fresh(members[sid], strip_parking(s, ev.get("target")), int(time.time()))
+            gone = _see_fresh(members[sid], strip_parking(s, ev.get("target")), int(time.time()), ev.get("bar_time"))
+            r = tot["ledger"].get(sid)
+            if gone and r and r["cash"] > 0.005 and not held(r):
+                members[sid]["undo"] = True                # nothing bought yet: its plan is cancelled and the money goes back
+            elif members[sid].get("undo") and (not r or held(r) or r["cash"] <= 0.005):
+                members[sid].pop("undo")                   # an order filled first: an ordinary trade, on its own signal
         if (s.row or {}).get("control") != "active" or not _ok(s, ev, now, fresh) or not strip_parking(s, ev.get("target")):
             db.set_state(f"poolwait:{mode}:{sid}", None)
             continue
@@ -425,6 +446,7 @@ def settings_changed(sid: str) -> list:
             if m.get("ready"):
                 out.append(mode)
             m["ready"] = None
+            m.pop("flip", None)
             m.pop("side", None)                            # the side it was on under the old rules says nothing about the new ones
             _save(mode, c)
     return out

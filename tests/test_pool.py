@@ -1,13 +1,16 @@
 import json
 """Strategy pool (PRD 27 Nov 2026): slot sizing, group cap, smallest trade, shared cash, money back when a trade ends,
 non-members, no parking, the pool backtest, and the manual money buttons while the pool is on."""
+import sys
 import time
+import types
+from datetime import datetime, timezone
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from app import db, engine, ledger, pool
+from app import db, engine, ledger, marketdata as md, pool
 from app import strategies as S
 from conftest import NOW
 
@@ -25,8 +28,8 @@ def _reset(cash=100_000.0):
     db.run("UPDATE pool SET cash=? WHERE mode=?", (cash, MODE))
 
 
-def _ev(target):
-    return {"ok": True, "target": target, "bar_time": int(NOW.timestamp())}
+def _ev(target, day=0):
+    return {"ok": True, "target": target, "bar_time": int(NOW.timestamp()) + day * 86400}
 
 
 def _ready(sids):
@@ -319,22 +322,26 @@ def test_a_member_that_joins_during_a_trade_waits_for_a_fresh_buy(clean):
            ("qld_split_2c", "trend", "IN", '{"QLD": 0.99}', 1, int(NOW.timestamp()) - 40 * 86400))
     m = next(x for x in pool.view(MODE)["members"] if x["id"] == "qld_split_2c")
     assert m["status"][1].startswith("Waits for a fresh buy · in since")
-    pool.step(MODE, {"qld_split_2c": (s, _ev({}))}, NOW)                    # out at a close: ready
+    pool.step(MODE, {"qld_split_2c": (s, _ev({}, 1))}, NOW)                 # out at a close: ready
     assert pool.cfg(MODE)["members"]["qld_split_2c"].get("ready")
-    out = pool.step(MODE, inn, NOW)                                         # the next buy is fresh
+    out = pool.step(MODE, {"qld_split_2c": (s, _ev({"QLD": 0.99}, 2))}, NOW)   # the next buy is fresh
     assert out["funded"] and _cash("qld_split_2c") == 15_000.0
     pool.set_members(MODE, ["qld_split_2c", "rom_split_2c"])                # adding another member keeps this one ready
     assert pool.cfg(MODE)["members"]["qld_split_2c"].get("ready") and not pool.cfg(MODE)["members"]["rom_split_2c"].get("ready")
 
 
 def _joined_in(target):
-    """A pool with one member (QLD Split 2C + hedge) that joined while it was in this trade."""
+    """A pool with one member (QLD Split 2C + hedge) that joined while it was in this trade. Each call of the returned
+    function is the next day's close; same=True is a correction of the same day's prices."""
     _reset()
     pool.set_members(MODE, ["qld_split_2c"])
     pool.set_settings(MODE, on_=True, slot=15.0, cap=25.0, minp=2.0)
 
-    def go(t, fresh=None):
-        return pool.step(MODE, {"qld_split_2c": (S.get("qld_split_2c"), _ev(t))}, NOW, fresh)
+    day = [0]
+
+    def go(t, fresh=None, same=False):
+        day[0] += not same
+        return pool.step(MODE, {"qld_split_2c": (S.get("qld_split_2c"), _ev(t, day[0]))}, NOW, fresh)
     assert not go(target)["funded"]
     return go
 
@@ -349,6 +356,8 @@ def test_a_switch_between_hedge_and_etf_is_a_fresh_buy(clean):
     m = pool.cfg(MODE)["members"]["qld_split_2c"]
     assert m["ready"] and "side" not in m
     assert not go({"QID": 0.33})["funded"] and _cash("qld_split_2c") == 15_000.0   # in its trade: switches inside it, not paid twice
+    m = pool.cfg(MODE)["members"]["qld_split_2c"]
+    assert m["ready"] and not m.get("undo") and "flip" not in m
 
 
 def test_a_switch_from_the_etf_into_the_hedge_is_a_fresh_trade_too(clean):
@@ -368,6 +377,93 @@ def test_a_switch_does_not_count_when_stale_paused_or_after_a_settings_change(cl
     assert not go({"QID": 0.33})["funded"]                                    # switched while paused: not seen on its day
     S.update("qld_split_2c", control="active")
     assert not go({"QID": 0.33})["funded"] and go({"QLD": 0.99})["funded"]
+
+
+def test_a_corrected_close_takes_the_switch_back_and_returns_the_money(clean, clock, monkeypatch):
+    """23 Dec 2026: Yahoo's first closing bar can be corrected minutes or hours later (BIB, 21 and 22 Dec). A switch that is
+    gone after the correction must not leave the pool's money in the old hedge. Whole checks: plan, cancel, money back."""
+    t = clock.set(datetime(2026, 10, 21, 20, 10, tzinfo=timezone.utc))          # 16:10 New York
+    md.set_quote("QLD", 70.0)
+    md.set_quote("QID", 20.0)
+    _joined_in({"QID": 0.33})
+    s0, today = S.get("qld_split_2c"), int(t.timestamp()) - 600
+
+    def tick(target, bar=today):
+        ev = {"ok": True, "target": target, "bar_time": bar, "signal_time": bar, "state": "x", "label": "x", "price": 70.0, "checks": []}
+        monkeypatch.setattr(engine, "evaluate_all", lambda now: {s0.id: (S.get(s0.id), ev)})
+        engine.tick(clock.advance(minutes=1))
+        return db.rows("SELECT id, status FROM plans WHERE mode=? AND strategy=? AND status IN ('active','pending')", (MODE, s0.id))
+
+    assert not tick({"QID": 0.33})
+    T = pool.totals(MODE)["T"]
+    assert tick({"QLD": 0.99}) and _cash(s0.id) == round(T * 0.15, 2)            # the first closing bar: a switch, paid and planned
+    assert not tick({"QID": 0.33})                                               # corrected: the plan is cancelled, no hedge planned
+    tick({"QID": 0.33})
+    m = pool.cfg(MODE)["members"][s0.id]
+    assert _cash(s0.id) == 0 and pool.totals(MODE)["T"] == pytest.approx(T)      # and the money is back
+    assert not m.get("ready") and not m.get("undo") and m["side"] == "bear"
+    assert not tick({"QID": 0.33}) and _cash(s0.id) == 0                         # stays out of the old hedge
+    assert "corrected" in db.one("SELECT message FROM events WHERE title LIKE '%back to the pool' ORDER BY id DESC LIMIT 1")["message"]
+    assert not db.rows("SELECT 1 FROM orders WHERE mode=? AND status IN ('submitted','filled')", (MODE,))
+    assert tick({"QLD": 0.99}, today + 86400) and _cash(s0.id) > 14_000          # the real switch, a day later
+    assert tick({"QID": 0.33}, today + 2 * 86400) and _cash(s0.id) > 14_000      # a switch back on a later day is inside its trade
+
+
+def test_a_corrected_out_is_taken_back_and_bought_shares_are_not(clean):
+    go = _joined_in({"QID": 0.33})
+    go({})
+    assert pool.cfg(MODE)["members"]["qld_split_2c"].get("ready")
+    assert not go({"QID": 0.33}, same=True)["funded"]                            # same day, corrected: it was never out
+    assert not pool.cfg(MODE)["members"]["qld_split_2c"].get("ready")
+    assert go({"QLD": 0.99})["funded"]
+    db.run("INSERT INTO holdings(mode,strategy,symbol,qty,cost) VALUES(?,?,?,?,?)", (MODE, "qld_split_2c", "QLD", 10, 700.0))
+    go({"QID": 0.33}, same=True)                                                 # corrected after an order filled
+    m = pool.cfg(MODE)["members"]["qld_split_2c"]
+    assert not m.get("undo") and _cash("qld_split_2c") == 15_000.0               # an ordinary trade: it follows its own signal
+    assert pool.pool_target(MODE, S.get("qld_split_2c"), {"QID": 0.33}) == {"QID": 0.33}
+
+
+def test_a_blank_price_does_not_stop_the_pool(clean, monkeypatch):
+    """11 and 16 Dec 2026: "Strategy pool step failed: cannot convert float NaN to integer"."""
+    _reset()
+    _on(["qld_split_2c", "ddm_calm_guard"])
+    db.run("INSERT INTO holdings(mode,strategy,symbol,qty,cost) VALUES(?,?,?,?,?)", (MODE, "ddm_calm_guard", "DDM", 10, 500.0))
+    monkeypatch.setattr(md, "prices", lambda syms: {x: float("nan") for x in syms})
+    assert pool.totals(MODE)["T"] == pytest.approx(100_500.0)                    # at cost
+    assert pool.step(MODE, {"qld_split_2c": (S.get("qld_split_2c"), _ev({"QLD": 0.99}))}, NOW)["funded"]
+
+
+def test_quotes_use_the_last_bar_that_has_a_price(monkeypatch):
+    nan = float("nan")
+    idx = pd.date_range("2026-12-16 08:00", periods=3, freq="min", tz="America/New_York")
+    bars = {"1m": [61.0, 61.5, nan], "1d": [60.0, 60.5, nan]}
+    fake = types.ModuleType("yfinance")
+
+    class T:
+        def __init__(self, s):
+            pass
+
+        def history(self, interval="1d", **k):
+            return pd.DataFrame({x: bars[interval] for x in ("Open", "High", "Low", "Close")}, index=idx)
+    fake.Ticker = T
+    monkeypatch.setitem(sys.modules, "yfinance", fake)
+    monkeypatch.setattr(md, "source", lambda: "yahoo")
+
+    def fresh():
+        md._qcache.pop("ZZZ", None), md._m1cache.pop("ZZZ", None), md._lqcache.pop("ZZZ", None)
+    fresh()
+    try:
+        q = md.quote("ZZZ")
+        assert q["price"] == 61.5 and q["time"] == int(idx[1].timestamp())
+        assert md.live_quote("ZZZ")["price"] == 61.5
+        bars["1m"] = [nan] * 3
+        fresh()
+        assert md.quote("ZZZ")["price"] == 60.5 and md.live_quote("ZZZ")["price"] == 60.5
+        bars["1d"] = [nan] * 3
+        fresh()
+        assert md.prices(["ZZZ"]) == {"ZZZ": None}
+    finally:
+        fresh()
 
 
 def test_side_of_a_target():

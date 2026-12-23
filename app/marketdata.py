@@ -157,6 +157,16 @@ def daily_closed(sym: str, now: datetime | None = None) -> pd.DataFrame:
 
 
 # ---------------------------------------------------------------- quotes
+def _last_valid(h: pd.DataFrame):
+    """(price, time) of the newest bar that has a price. Yahoo sometimes sends its newest bar blank (NaN), mostly outside
+    market hours: the bar before it is then the last known price. None when no bar has one."""
+    if h is None or h.empty:
+        return None
+    c = pd.to_numeric(h["Close"], errors="coerce")
+    c = c[np.isfinite(c.values) & (c.values > 0)]
+    return (float(c.iloc[-1]), int(c.index[-1].timestamp())) if len(c) else None
+
+
 def quote(sym: str, max_age: int = 60) -> dict:
     """Last price (incl. pre/after market) from Yahoo, cached; in csv mode the last stored close."""
     hit = _qcache.get(sym)
@@ -180,13 +190,11 @@ def quote(sym: str, max_age: int = 60) -> dict:
         q = {"price": float(r["c"]), "bid": None, "ask": None, "time": int(r["t"]), "source": "csv"}
     else:
         import yfinance as yf
-        h = _minutes(sym, max_age)
-        if h is None or h.empty:
-            h = yf.Ticker(yahoo_ticker(sym)).history(period="5d", interval="1d")
-        if h is None or h.empty:
+        last = _last_valid(_minutes(sym, max_age)) or \
+            _last_valid(yf.Ticker(yahoo_ticker(sym)).history(period="5d", interval="1d"))
+        if not last:
             raise DataError(f"No price for {sym}")
-        q = {"price": float(h["Close"].iloc[-1]), "bid": None, "ask": None, "time": int(h.index[-1].timestamp()),
-             "source": "yahoo"}
+        q = {"price": last[0], "bid": None, "ask": None, "time": last[1], "source": "yahoo"}
     _qcache[sym] = (time.time(), q)
     return q
 
@@ -205,10 +213,10 @@ def live_quote(sym: str, max_age: int = 5) -> dict:
     try:
         import yfinance as yf
         h = yf.Ticker(yahoo_ticker(sym)).history(period="1d", interval="1m", prepost=True, auto_adjust=False)
-        if h is None or h.empty:
+        last = _last_valid(h)
+        if not last:
             return quote(sym)
-        q = {"price": float(h["Close"].iloc[-1]), "bid": None, "ask": None, "time": int(h.index[-1].timestamp()),
-             "source": "yahoo"}
+        q = {"price": last[0], "bid": None, "ask": None, "time": last[1], "source": "yahoo"}
     except Exception:
         return quote(sym)
     _lqcache[sym] = (time.time(), q)
@@ -257,7 +265,7 @@ def today_bar(sym: str, max_age: int = 60) -> dict | None:
             h = _minutes(sym, max_age)
             if h is not None and not h.empty:
                 idx = h.index.tz_localize("America/New_York") if h.index.tz is None else h.index
-                h = h[(idx >= b[0]) & (idx <= b[1])]
+                h = h[(idx >= b[0]) & (idx <= b[1])].dropna(subset=["Open", "High", "Low", "Close"])
                 if not h.empty:
                     bar = {"open": float(h["Open"].iloc[0]), "high": float(h["High"].max()), "low": float(h["Low"].min()),
                            "close": float(h["Close"].iloc[-1])}

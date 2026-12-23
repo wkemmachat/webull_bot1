@@ -48,6 +48,7 @@ its signals, charts, backtests and LINE alerts but **never buys**: it shows *sig
 8. **A member starts at its next buy.** A strategy that joins during a trade, or whose settings you change, does not buy the
    trade it is already in. Its next buy counts once the pool has seen it completely out, or seen it switch between its ETF
    and its bear hedge or short leg (QLD ⇄ QID, USD ⇄ SSG): that switch is a new trade too. A change of size is not.
+   If that day's prices are corrected after the close and the switch is gone, the money goes back to the pool.
 
 ## Expected return of a mix
 

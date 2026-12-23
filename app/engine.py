@@ -440,6 +440,7 @@ def tick(now=None):
                 try:
                     pool.repair_equity(mode)               # once per pool start: '*' records written without the pool's cash
                     pool.step(mode, evs, now, fresh)      # finished trades give their money back; starting ones get theirs
+                    pc = pool.cfg(mode)                    # as the step left it
                 except Exception as e:
                     log.exception("pool %s", mode)
                     db.add_event("error", "money", "Strategy pool step failed", str(e)[:300], mode=mode)

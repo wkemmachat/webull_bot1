@@ -1,6 +1,12 @@
 <!--{"title": "Design decisions", "group": "Help"}-->
 # Design decisions (October 2026)
 
+- **Pool: corrected closes and blank prices** (23 Dec 2026, your OK): (1) Yahoo's first closing bar is sometimes corrected
+  minutes or hours later (BIB on 21 and 22 Dec: a dip buy planned, then cancelled). When a waiting member's switch or exit is
+  gone after the same day's correction, it no longer counts as fresh: its plan is cancelled and its money goes back to the
+  pool, so an old hedge is not bought by accident. Shares already bought stay an ordinary trade. (2) A blank newest price
+  from Yahoo (NaN) stopped the pool's check for that minute ("Strategy pool step failed", 15 times on 11 and 16 Dec). Quotes
+  now use the newest bar that has a price, and the pool counts a holding with no price at its cost.
 - **Pool: a switch between hedge and ETF is a fresh buy** (23 Dec 2026, your OK): a member that joined (or changed settings)
   during a trade had to be seen completely out before its next buy was funded. QLD's bear hedge is on whenever no leg holds
   QLD and credit is weak, so since 2 Dec it went QID ⇄ QLD without ever being out, and its buys of 10 and 14 Dec got no
